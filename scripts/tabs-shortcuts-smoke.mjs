@@ -81,7 +81,7 @@ async function wait(predicate, timeout = 20000) {
 }
 async function launch() {
   app = await electron.launch({
-    args: [resolve(".")],
+    args: [resolve("."), "--use-fake-device-for-media-stream"],
     chromiumSandbox: true,
     env: { ...process.env, PIXEL_USER_DATA: directory },
   });
@@ -282,18 +282,16 @@ try {
         const wc = await guestId(origin + "/normal");
         await app.evaluate(
           ({ webContents }, { id, url }) =>
-            webContents
-              .fromId(id)
-              .emit(
-                "context-menu",
-                {},
-                {
-                  linkURL: url,
-                  mediaType: "none",
-                  isEditable: false,
-                  selectionText: "",
-                },
-              ),
+            webContents.fromId(id).emit(
+              "context-menu",
+              {},
+              {
+                linkURL: url,
+                mediaType: "none",
+                isEditable: false,
+                selectionText: "",
+              },
+            ),
           { id: wc, url: origin + "/context-link" },
         );
         await app.evaluate(() =>
@@ -462,6 +460,50 @@ try {
           webContents.fromId(id).emit("leave-html-full-screen"),
         wc,
       );
+      await evaluateGuest(
+        wc,
+        "navigator.mediaDevices.getUserMedia({video:true}).then(stream => { window.__capture = stream; }).catch(error => window.__captureError = error.message); 'starting'",
+      );
+      await wait(async () => !!(await state()).permissionPrompt);
+      await invoke("permission:reply", {
+        id: (await state()).permissionPrompt.id,
+        allow: true,
+        remember: true,
+      });
+      await wait(() => evaluateGuest(wc, "!!window.__capture"));
+      await invoke("tab:sleep", { id: sleepingId });
+      assert.equal(
+        (await state()).tabs.find((t) => t.id === sleepingId).sleeping,
+        false,
+      );
+      await evaluateGuest(
+        wc,
+        "window.__capture.getTracks().forEach(track => track.stop())",
+      );
+      await app.evaluate(
+        ({ webContents }, id) => webContents.fromId(id).reload(),
+        wc,
+      );
+      await loaded(sleepingId);
+      await evaluateGuest(
+        wc,
+        "navigator.mediaDevices.getUserMedia({video:true}).then(stream => { window.__capture = stream; }).catch(error => window.__captureError = error.message); 'starting'",
+      );
+      await wait(() => evaluateGuest(wc, "!!window.__capture"));
+      await invoke("tab:sleep", { id: sleepingId });
+      assert.equal(
+        (await state()).tabs.find((t) => t.id === sleepingId).sleeping,
+        false,
+      );
+      await evaluateGuest(
+        wc,
+        "window.__capture.getTracks().forEach(track => track.stop())",
+      );
+      await app.evaluate(
+        ({ webContents }, id) => webContents.fromId(id).reload(),
+        wc,
+      );
+      await loaded(sleepingId);
       await invoke("tab:never-sleep", { id: sleepingId });
       await app.evaluate(() => {
         globalThis.__realNow = Date.now;

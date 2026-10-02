@@ -55,14 +55,22 @@ export class PermissionManager {
       (wc, permission, requestingOrigin, details) => {
         const origin = permissionOrigin(requestingOrigin);
         const keys = permissionKeys(permission, details);
-        return (
+        const allowed =
           !!origin &&
           keys.length > 0 &&
           keys.every(
             (key) => this.decision(ses, origin, key, privateMode) === true,
           ) &&
-          (!wc || !wc.isDestroyed())
-        );
+          (!wc || !wc.isDestroyed());
+        if (
+          allowed &&
+          wc &&
+          keys.some((key) =>
+            ["microphone", "camera", "display-capture"].includes(key),
+          )
+        )
+          this.capture.add(wc.id);
+        return allowed;
       },
     );
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
