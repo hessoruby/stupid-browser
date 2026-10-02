@@ -8,11 +8,13 @@ The original internal `pixel://` URLs remain supported. The application is calle
 
 The screenshots below are captured from the running Linux build.
 
-![STUPID BROWSER new tab](docs/screenshots/new-tab.png)
-
-![Current-tab recording](docs/screenshots/recording.png)
-
-![Downloads and completed video](docs/screenshots/downloads.png)
+<p>
+  <img src="docs/screenshots/new-tab.png" alt="STUPID BROWSER new tab" width="680">
+</p>
+<p>
+  <img src="docs/screenshots/recording.png" alt="Current-tab recording" width="460">
+  <img src="docs/screenshots/downloads.png" alt="Downloads and completed video" width="460">
+</p>
 
 ## Requirements
 
