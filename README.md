@@ -6,7 +6,13 @@ The original internal `pixel://` URLs remain supported. The application is calle
 
 ## Screenshots
 
-Screenshots will be added after the release layout is finalized.
+| New tab | Recording mode |
+| --- | --- |
+| ![STUPID BROWSER new tab](docs/screenshots/new-tab.png) | ![Current-tab recording](docs/screenshots/recording.png) |
+
+| Downloads | Settings |
+| --- | --- |
+| ![Downloads and completed video](docs/screenshots/downloads.png) | ![STUPID BROWSER settings](docs/screenshots/settings.png) |
 
 ## Requirements
 
