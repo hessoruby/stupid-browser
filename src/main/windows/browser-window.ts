@@ -51,7 +51,7 @@ export class PixelWindow {
       title: privateMode ? "STUPID BROWSER / PRIVATE" : "STUPID BROWSER",
       backgroundColor: "#ffffff",
       icon: join(app.root, "assets/icons/256x256.png"),
-      show: false,
+      show: true,
       webPreferences: {
         session: app.uiSession,
         preload: join(app.root, "dist/preload/preload.js"),

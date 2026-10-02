@@ -97,8 +97,12 @@ async function launch(args = []) {
   }
   assert.ok(page, "Trusted browser interface did not open");
   await page.waitForFunction(() => !!window.pixel);
-  await application.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0].show(),
+
+  assert.equal(
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].isVisible(),
+    ),
+    true,
   );
   startupMs = performance.now() - started;
   return page;
