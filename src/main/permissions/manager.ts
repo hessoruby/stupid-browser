@@ -9,11 +9,12 @@ interface Pending {
   keys: string[];
   prompt: PermissionPrompt;
   privateMode: boolean;
+  valid: () => boolean;
   decide: (allow: boolean, source?: string) => void;
   timer: NodeJS.Timeout;
 }
 export class PermissionManager {
-  private capture = new Set<number>();
+  private capture = new Map<number, { session: Electron.Session; origin: string }>();
   busy(id: number): boolean {
     return [...this.pending.values()].some((p) => p.wc.id === id);
   }
@@ -29,7 +30,22 @@ export class PermissionManager {
       wc: Electron.WebContents,
       prompt: PermissionPrompt | undefined,
     ) => void,
+    private accepts: (wc: Electron.WebContents) => boolean = () => true,
   ) {}
+  private context(wc: Electron.WebContents, requestingUrl: string): (() => boolean) | undefined {
+    try {
+      if (wc.isDestroyed() || !this.accepts(wc) || !permissionOrigin(requestingUrl)) return;
+      const topURL = wc.getURL();
+      const frame = [wc.mainFrame, ...wc.mainFrame.framesInSubtree].find(frame => frame.url === requestingUrl);
+      if (!frame) return;
+      return () => {
+        try {
+          return !wc.isDestroyed() && this.accepts(wc) && wc.getURL() === topURL &&
+            !frame.detached && !frame.isDestroyed?.() && frame.url === requestingUrl;
+        } catch { return false; }
+      };
+    } catch { return; }
+  }
   private key(origin: string, permission: string): string {
     return JSON.stringify([origin, permission]);
   }
@@ -53,7 +69,7 @@ export class PermissionManager {
     this.temporary.set(ses, new Map());
     ses.setPermissionCheckHandler(
       (wc, permission, requestingOrigin, details) => {
-        const origin = permissionOrigin(requestingOrigin);
+        const origin = permissionOrigin(details.securityOrigin || details.requestingUrl || requestingOrigin);
         const keys = permissionKeys(permission, details);
         const allowed =
           !!origin &&
@@ -61,7 +77,7 @@ export class PermissionManager {
           keys.every(
             (key) => this.decision(ses, origin, key, privateMode) === true,
           ) &&
-          (!wc || !wc.isDestroyed());
+          (!wc || (!wc.isDestroyed() && this.accepts(wc)));
         if (
           allowed &&
           wc &&
@@ -69,18 +85,18 @@ export class PermissionManager {
             ["microphone", "camera", "display-capture"].includes(key),
           )
         )
-          this.capture.add(wc.id);
+          this.capture.set(wc.id, { session: ses, origin: origin! });
         return allowed;
       },
     );
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
-      const origin = permissionOrigin(
-        "requestingUrl" in details ? details.requestingUrl : wc.getURL(),
-      );
+      const requestingUrl = details.requestingUrl;
+      const origin = permissionOrigin(requestingUrl);
+      const valid = this.context(wc, requestingUrl);
       const keys = permissionKeys(permission, {
         mediaTypes: "mediaTypes" in details ? details.mediaTypes : undefined,
       });
-      if (!origin || !keys.length || wc.isDestroyed()) return callback(false);
+      if (!origin || !keys.length || !valid?.() || wc.session !== ses) return callback(false);
       const decisions = keys.map((k) =>
         this.decision(ses, origin, k, privateMode),
       );
@@ -91,7 +107,7 @@ export class PermissionManager {
             ["microphone", "camera", "display-capture"].includes(k),
           )
         )
-          this.capture.add(wc.id);
+          this.capture.set(wc.id, { session: ses, origin });
         return callback(true);
       }
       this.ask(
@@ -99,6 +115,7 @@ export class PermissionManager {
         origin,
         keys,
         privateMode,
+        valid,
         `${keys.join(" + ")} access`,
         (allow) => {
           if (
@@ -107,7 +124,7 @@ export class PermissionManager {
               ["microphone", "camera", "display-capture"].includes(k),
             )
           )
-            this.capture.add(wc.id);
+            this.capture.set(wc.id, { session: ses, origin });
           callback(allow);
         },
       );
@@ -116,17 +133,22 @@ export class PermissionManager {
       async (request, callback) => {
         const wc = request.frame ? webContents.fromFrame(request.frame) : null;
         const origin = permissionOrigin(request.securityOrigin);
-        if (!wc || !origin || !request.userGesture) {
-          callback({});
-          return;
-        }
+        const valid = wc && request.frame ? this.context(wc, request.frame.url) : undefined;
+        let responded = false;
+        const respond = (streams: Electron.Streams) => {
+          if (responded || request.frame?.isDestroyed()) return;
+          responded = true;
+          try { callback(valid?.() ? streams : {}); }
+          catch { console.warn("Screen sharing request expired."); }
+        };
+        if (!wc || !origin || !request.userGesture || !valid?.() || wc.session !== ses) return respond({});
         try {
           const sources = await desktopCapturer.getSources({
             types: ["screen", "window"],
             thumbnailSize: { width: 0, height: 0 },
           });
           if (wc.isDestroyed() || !sources.length) {
-            callback({});
+            respond({});
             return;
           }
           this.ask(
@@ -134,33 +156,36 @@ export class PermissionManager {
             origin,
             ["display-capture"],
             privateMode,
+            valid,
             "Select a screen or window to share. System audio depends on the platform.",
             (allow, source) => {
               const video = sources.find((s) => s.id === source);
-              if (allow && video) this.capture.add(wc.id);
-              callback(allow && video ? { video } : {});
+              if (allow && video) this.capture.set(wc.id, { session: ses, origin });
+              respond(allow && video ? { video } : {});
             },
             sources.map((s) => ({ id: s.id, name: s.name })),
           );
         } catch {
-          callback({});
+          respond({});
         }
       },
       { useSystemPicker: true },
     );
+    ses.setDevicePermissionHandler(() => false);
   }
   private ask(
     wc: Electron.WebContents,
     origin: string,
     keys: string[],
     privateMode: boolean,
+    valid: () => boolean,
     details: string,
     decide: Pending["decide"],
     sources?: PermissionPrompt["sources"],
   ): void {
     if (
       [...this.pending.values()].some((p) => p.wc.id === wc.id) ||
-      this.pending.size > 20
+      this.pending.size >= 20 || !valid()
     ) {
       decide(false);
       return;
@@ -182,6 +207,7 @@ export class PermissionManager {
       keys,
       prompt,
       privateMode,
+      valid,
       decide,
       timer,
     });
@@ -191,7 +217,7 @@ export class PermissionManager {
     const p = this.pending.get(payload.id);
     if (!p || !wcIds.includes(p.wc.id))
       throw new Error("Permission request has expired.");
-    if (p.wc.isDestroyed() || permissionOrigin(p.wc.getURL()) !== p.origin) {
+    if (!p.valid()) {
       this.finish(payload.id, false);
       return;
     }
@@ -203,9 +229,11 @@ export class PermissionManager {
       throw new Error("Choose a screen or window.");
     if (!p.prompt.sources) {
       for (const key of p.keys) {
-        this.temporary
-          .get(p.wc.session)
-          ?.set(this.key(p.origin, key), payload.allow);
+        const decisions = this.temporary.get(p.wc.session);
+        if (decisions) {
+          decisions.set(this.key(p.origin, key), payload.allow);
+          while (decisions.size > 2000) decisions.delete(decisions.keys().next().value!);
+        }
         if (payload.remember && !p.privateMode) {
           this.store.permissions = this.store.permissions.filter(
             (r) => r.origin !== p.origin || r.permission !== key,
@@ -215,6 +243,7 @@ export class PermissionManager {
             permission: key,
             decision: payload.allow ? "allow" : "block",
           });
+          this.store.permissions = this.store.permissions.slice(-2000);
           this.store.changed("permissions");
         }
       }
@@ -227,19 +256,32 @@ export class PermissionManager {
     clearTimeout(p.timer);
     this.pending.delete(id);
     this.prompt(p.wc, undefined);
-    p.decide(allow, source);
+    try { p.decide(allow && p.valid(), source); }
+    catch { console.warn("Permission request expired."); }
   }
   cancelFor(wcId: number): void {
     this.capture.delete(wcId);
     for (const [id, p] of this.pending)
       if (p.wc.id === wcId) this.finish(id, false);
   }
-  reset(ses: Electron.Session): void {
-    this.temporary.set(ses, new Map());
+  reset(ses: Electron.Session, origin?: string): void {
+    const decisions = this.temporary.get(ses);
+    if (origin) for (const key of decisions?.keys() || []) {
+      if (JSON.parse(key)[0] === origin) decisions?.delete(key);
+    } else this.temporary.set(ses, new Map());
+    for (const [id, pending] of this.pending)
+      if (pending.wc.session === ses && (!origin || pending.origin === origin)) this.finish(id, false);
+    for (const [id, capture] of this.capture)
+      if (capture.session === ses && (!origin || capture.origin === origin)) {
+        this.capture.delete(id);
+        const wc = webContents.fromId(id);
+        if (wc && !wc.isDestroyed()) wc.reload();
+      }
   }
   forgetPrivate(session?: Electron.Session): void {
     for (const [id, p] of this.pending)
       if (p.privateMode && (!session || p.wc.session === session))
         this.finish(id, false);
+    if (session) this.temporary.delete(session);
   }
 }

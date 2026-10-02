@@ -95,17 +95,25 @@ export function pageContextMenu(
     { type: "separator" },
     { label: "Inspect", click: () => wc.inspectElement(p.x, p.y) },
   );
+  for (const item of template) {
+    const click = item.click;
+    if (click) item.click = (...args) => {
+      if (owner.disposing || owner.window.isDestroyed() || wc.isDestroyed() || tab.contents !== wc || !owner.tabs.includes(tab)) return;
+      try { click(...args); } catch { owner.notify("This page action is no longer available."); }
+    };
+  }
   Menu.buildFromTemplate(template).popup({ window: owner.window });
 }
 export async function savePage(owner: PixelWindow, tab: Tab): Promise<void> {
-  if (!guestURLAllowed(tab.state.url)) return;
+  if (!guestURLAllowed(tab.state.url) || owner.disposing) return;
+  const wc = tab.contents;
   const result = await dialog.showSaveDialog(owner.window, {
     defaultPath: "page.html",
     filters: [{ name: "HTML", extensions: ["html"] }],
   });
-  if (!result.canceled && result.filePath)
+  if (!owner.disposing && !wc.isDestroyed() && owner.tabs.includes(tab) && tab.contents === wc && !result.canceled && result.filePath)
     try {
-      await tab.contents.savePage(result.filePath, "HTMLComplete");
+      await wc.savePage(result.filePath, "HTMLComplete");
     } catch (e) {
       owner.notify(String(e));
     }

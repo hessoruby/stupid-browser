@@ -1,10 +1,22 @@
 import { app, protocol } from "electron";
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
 import { ProfileRegistry } from "./profiles/registry";
 import { ProfileController } from "./profiles/controller";
 import { PixelApplication } from "./application";
 import { isWebURL } from "../shared/urls";
+import { unsafeRuntimeOption, guardedSwitches } from "./security/runtime";
+import { readJSON } from "./storage/files";
+const unsafeOption = unsafeRuntimeOption([
+  ...process.argv,
+  ...guardedSwitches
+    .filter(name => name !== "allow-file-access-from-files" && app.commandLine.hasSwitch(name))
+    .map(name => "--" + name + "=" + app.commandLine.getSwitchValue(name)),
+], app.isPackaged);
+if (unsafeOption) {
+  console.error("Unsafe browser startup option rejected:", unsafeOption);
+  app.exit(1);
+}
+app.commandLine.removeSwitch("allow-file-access-from-files");
 const override = process.env.PIXEL_USER_DATA;
 if (override) app.setPath("userData", override);
 const registry = new ProfileRegistry(app.getPath("userData"));
@@ -26,14 +38,9 @@ if (authenticatedProfile !== "default")
 const needsProfileSelection =
   authenticatedProfile === "default" &&
   !ticketArgument &&
-  registry.list().some((profile) => profile.protected);
+  (registry.damaged || registry.list().some((profile) => profile.protected));
 try {
-  const settings = JSON.parse(
-    readFileSync(
-      join(app.getPath("userData"), "browser/settings.json"),
-      "utf8",
-    ),
-  );
+  const settings = readJSON(join(app.getPath("userData"), "browser/settings.json"), 128 * 1024) as {hardwareAcceleration?:unknown};
   if (settings.hardwareAcceleration === false)
     app.disableHardwareAcceleration();
 } catch {}
@@ -81,6 +88,7 @@ else {
       root,
       new ProfileController(registry, authenticatedProfile, root),
     );
+    pixel.store.warnings.push(...registry.warnings);
     const urls = [...urlArgs(process.argv), ...pending];
     if (
       needsProfileSelection ||
@@ -105,6 +113,9 @@ else {
           ? pixel.store.settings.startupPages
           : [],
       );
+  }).catch((error: NodeJS.ErrnoException) => {
+    console.error("Browser startup failed:", error.code || "STARTUP_ERROR");
+    app.exit(1);
   });
   app.on("activate", () => {
     if (pixel && !pixel.windows.length) pixel.createWindow();

@@ -2,7 +2,7 @@ import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve, basename, sep } from "node:path";
+import { join, resolve, basename, relative, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { VideoResource, DownloadState } from "../../shared/types";
 import { videoError as message } from "./errors";
@@ -102,11 +102,12 @@ export class SiteVideoManager {
     } finally {
       this.inspecting--;
     }
+    if (!info || typeof info !== "object") throw new Error("Video helper returned invalid metadata.");
     if (info.is_live)
       throw new Error("Live streams are not supported by this downloader.");
     const formats = Array.isArray(info.formats)
-      ? info.formats.filter((f: any) => !f.has_drm && f.vcodec !== "none")
-      : [];
+      ? info.formats.filter((f: any) => f && typeof f === "object" && !f.has_drm && f.vcodec !== "none")
+      : isWebURL(info.url) && ["mp4", "webm", "mov", "mkv", "flv", "avi", "m4v", "ogv"].includes(info.ext) && !info.has_drm && !info._has_drm && info.vcodec !== "none" ? [info] : [];
     if (!formats.length)
       throw new Error(
         "No accessible video formats found. This page may require sign-in or use protected media.",
@@ -143,7 +144,7 @@ export class SiteVideoManager {
       Array.isArray(info.formats) &&
       info.formats.some(
         (format: { has_drm?: boolean; vcodec?: string; acodec?: string }) =>
-          !format.has_drm &&
+          format && !format.has_drm &&
           format.vcodec === "none" &&
           format.acodec &&
           format.acodec !== "none",
@@ -165,6 +166,9 @@ export class SiteVideoManager {
     directory: string,
     privateMode: boolean,
     tabId?: string,
+    temporary = false,
+    visibleInPrivate = privateMode,
+    session?: Electron.Session,
   ): void {
     if (this.tools.updating)
       throw new Error("Wait for the video helper update to finish.");
@@ -174,6 +178,7 @@ export class SiteVideoManager {
       !allowedFormat.test(resource.format)
     )
       throw new Error("Invalid video download selection.");
+    if (!isAbsolute(directory) || directory.includes("\0")) throw new Error("Invalid download directory.");
     if (this.jobs.size >= 3)
       throw new Error(
         "Three video downloads are already running. Wait or cancel one first.",
@@ -182,7 +187,7 @@ export class SiteVideoManager {
     const id = randomUUID();
     const record: DownloadState = {
       id,
-      name: resource.title,
+      name: resource.title.slice(0, 1000),
       url: resource.url,
       path: directory,
       received: 0,
@@ -192,7 +197,8 @@ export class SiteVideoManager {
       paused: false,
       canResume: process.platform === "linux",
       startedAt: Date.now(),
-      private: privateMode,
+      private: privateMode || temporary,
+      temporary,
       tabId,
       engine: "yt-dlp",
       format: resource.format,
@@ -211,7 +217,7 @@ export class SiteVideoManager {
       "-P",
       directory,
       "-o",
-      `%(title).120s [%(id)s]-${id.slice(0, 8)}.%(ext)s`,
+      `%(title).120s-${id}.%(ext)s`,
       "--progress-template",
       "download:SB_PROGRESS:%(progress)j",
       "--print",
@@ -253,7 +259,7 @@ export class SiteVideoManager {
         signal("SIGTERM");
         this.downloads.updateExternal(record);
       },
-    });
+    }, visibleInPrivate, session);
     let pending = "",
       stderr = "",
       lastEmit = 0;
@@ -278,7 +284,9 @@ export class SiteVideoManager {
             const file = JSON.parse(line.slice(8));
             if (
               typeof file === "string" &&
-              resolve(file).startsWith(resolve(directory) + sep)
+              relative(resolve(directory), resolve(file)).length > 0 &&
+              !relative(resolve(directory), resolve(file)).startsWith("..") &&
+              !isAbsolute(relative(resolve(directory), resolve(file)))
             )
               record.path = file;
           }
@@ -294,14 +302,12 @@ export class SiteVideoManager {
     child.once("close", (code) => {
       this.jobs.delete(id);
       if (record.state === "progressing") {
-        if (
-          code === 0 &&
-          existsSync(record.path) &&
-          statSync(record.path).isFile()
-        ) {
+        let output: ReturnType<typeof statSync> | undefined;
+        try { output = statSync(record.path); } catch { record.error ||= "The downloaded file is no longer available."; }
+        if (code === 0 && output?.isFile()) {
           record.state = "completed";
           record.name = basename(record.path);
-          record.received = record.total = statSync(record.path).size;
+          record.received = record.total = Number(output.size);
         } else {
           record.state = "interrupted";
           record.error ||= message({

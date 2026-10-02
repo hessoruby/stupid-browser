@@ -15,6 +15,8 @@ import {
   internalPage,
   resolveInput,
   externalURLAllowed,
+  guestURLAllowed,
+  restorableURL,
 } from "../../shared/urls";
 export class PixelWindow {
   readonly window: BrowserWindow;
@@ -26,6 +28,7 @@ export class PixelWindow {
   notice?: string;
   defaultBrowser = false;
   find = { visible: false, query: "", active: 0, matches: 0 };
+  private externalPending = false;
   private emitTimer?: NodeJS.Timeout;
   private siteFullscreen = false;
   private manualFullscreen = false;
@@ -89,7 +92,7 @@ export class PixelWindow {
         event.preventDefault();
         this.recordingClosing = true;
         this.event("stop-recording");
-      } else app.saveSession();
+      } else if (!app.quitting) app.captureSession();
     });
     this.window.on("closed", () => {
       this.disposing = true;
@@ -102,7 +105,14 @@ export class PixelWindow {
       this.window.show();
       if (saved?.maximized) this.window.maximize();
     });
-    void this.window.loadURL("pixel-app://ui/index.html");
+    const loadInterface = () => this.window.loadURL("pixel-app://ui/index.html").catch(() => console.error("Browser interface failed to load."));
+    let recoveryCount = 0;
+    wc.on("render-process-gone", () => {
+      if (this.disposing || this.window.isDestroyed() || recoveryCount++ >= 3) return;
+      if (this.active && this.app.recordings.isRecordingTab(this.active)) void this.app.recordings.tab.stopForTab(this.active).catch(() => {});
+      void loadInterface();
+    });
+    void loadInterface();
     const tabSpecs = saved?.tabs?.length
       ? saved.tabs
       : (urls.length ? urls : ["pixel://newtab"]).map((url) => ({
@@ -132,6 +142,8 @@ export class PixelWindow {
     popup = false,
     temporary = false,
   ): Tab {
+    if (this.disposing || this.window.isDestroyed() || this.tabs.length >= 200) throw new Error("This window cannot open more tabs.");
+    if (!guestURLAllowed(url) && !internalPage(url)) throw new Error("Navigation protocol blocked.");
     const tab = new Tab(this, url, saved, options, temporary);
     this.tabs.push(tab);
     this.window.contentView.addChildView(tab.view);
@@ -148,7 +160,7 @@ export class PixelWindow {
     if (!this.tabs.some((t) => t.state.id === id)) return;
     if (this.activeId !== id) {
       if (this.active && this.app.recordings.isRecordingTab(this.active))
-        void this.app.recordings.tab.stopForTab(this.active);
+        void this.app.recordings.tab.stopForTab(this.active).catch(() => this.notify("Recording could not be stopped."));
       if (this.active && !this.active.state.sleeping)
         this.active.contents.stopFindInPage("clearSelection");
       if (this.active) this.active.inactiveSince = Date.now();
@@ -172,7 +184,7 @@ export class PixelWindow {
     const index = this.tabs.findIndex((t) => t.state.id === id);
     if (index < 0) return;
     const tab = this.tabs[index];
-    if (remember && !tab.state.temporary) {
+    if (remember && !tab.state.temporary && restorableURL(tab.state.url)) {
       const list = this.privateMode
         ? this.closedTabs
         : this.app.store.closedTabs;
@@ -289,7 +301,7 @@ export class PixelWindow {
     return {
       windowId: this.window.id,
       private: this.privateMode,
-      tabs: this.tabs.map((t) => ({ ...t.state })),
+      tabs: this.tabs.map((t) => ({ ...t.state, favicon: this.app.faviconImage(t.session, t.state.url) })),
       activeTabId: this.activeId,
       fullscreen: this.window.isFullScreen(),
       maximized: this.window.isMaximized(),
@@ -370,7 +382,9 @@ export class PixelWindow {
     this.window.setFullScreen(this.manualFullscreen);
   }
   async external(url: string): Promise<void> {
-    if (!externalURLAllowed(url)) return;
+    if (!externalURLAllowed(url) || this.externalPending || this.disposing || this.window.isDestroyed()) return;
+    this.externalPending = true;
+    try {
     const result = await dialog.showMessageBox(this.window, {
       type: "question",
       title: "STUPID BROWSER / OPEN APPLICATION",
@@ -381,12 +395,13 @@ export class PixelWindow {
       cancelId: 0,
       noLink: true,
     });
-    if (result.response === 1) await shell.openExternal(url);
+    if (result.response === 1 && !this.disposing && !this.window.isDestroyed() && externalURLAllowed(url)) await shell.openExternal(url);
+    } finally { this.externalPending = false; }
   }
   saved(): SavedWindow {
     return {
       tabs: this.tabs
-        .filter((t) => !t.state.temporary)
+        .filter((t) => !t.state.temporary && restorableURL(t.state.url))
         .map((t) => ({
           url: t.state.url,
           pinned: t.state.pinned,
@@ -396,7 +411,7 @@ export class PixelWindow {
       activeIndex: Math.max(
         0,
         this.tabs
-          .filter((t) => !t.state.temporary)
+          .filter((t) => !t.state.temporary && restorableURL(t.state.url))
           .findIndex((t) => t.state.id === this.activeId),
       ),
       bounds: this.window.getNormalBounds(),

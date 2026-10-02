@@ -1,4 +1,6 @@
+import { isWebURL } from "../../shared/urls";
 export function permissionOrigin(value: string): string | null {
+  if (!isWebURL(value)) return null;
   try {
     const u = new URL(value);
     return ["http:", "https:"].includes(u.protocol) &&
@@ -32,6 +34,9 @@ const supported = new Set([
   "top-level-storage-access",
   "mediaKeySystem",
 ]);
+export function permissionNameAllowed(value: string): boolean {
+  return supported.has(value) || value === "camera" || value === "microphone";
+}
 export function permissionKeys(
   permission: string,
   details: { mediaTypes?: string[]; mediaType?: string },

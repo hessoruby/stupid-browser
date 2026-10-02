@@ -156,7 +156,8 @@ export function validateAction(
       throw new Error("Unexpected action payload.");
     return;
   }
-  if (!payload || typeof payload !== "object" || Array.isArray(payload))
+  if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+      ![Object.prototype, null].includes(Object.getPrototypeOf(payload)))
     throw new Error("Invalid action payload.");
   const obj = payload as Record<string, unknown>;
   if (

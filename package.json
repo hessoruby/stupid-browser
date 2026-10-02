@@ -20,7 +20,8 @@
     "test:video": "node --import tsx scripts/video-smoke.ts",
     "test:tabs": "node scripts/tabs-shortcuts-smoke.mjs",
     "test:profiles": "node --import tsx scripts/profiles-smoke.ts",
-    "test:recording": "node scripts/recording-smoke.mjs"
+    "test:recording": "node scripts/recording-smoke.mjs",
+    "test:security": "node scripts/security-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -45,6 +46,13 @@
       "package.json"
     ],
     "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
     "linux": {
       "target": [
         "AppImage",

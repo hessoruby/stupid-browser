@@ -1,10 +1,4 @@
-import {
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  renameSync,
-  existsSync,
-} from "node:fs";
+import { existsSync, chmodSync } from "node:fs";
 import { join, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import type {
@@ -20,6 +14,8 @@ import type {
 } from "../../shared/types";
 import { isWebURL, resolveInput } from "../../shared/urls";
 import { validateAction } from "../../shared/validation";
+import { readJSON, writeJSON, privateDirectory, quarantine, removeRecoveryFiles } from "./files";
+import { loadCollection, storeLimits } from "./records";
 export type StoreKey =
   | "settings"
   | "bookmarks"
@@ -52,7 +48,7 @@ export class Store {
     private directory: string,
     defaultDownloadPath: string,
   ) {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    privateDirectory(directory);
     this.settings = {
       startup: "newtab",
       startupPages: [],
@@ -83,39 +79,50 @@ export class Store {
     ];
     for (const key of keys) {
       const path = join(directory, key + ".json");
-      if (!existsSync(path)) continue;
-      try {
-        const v: unknown = JSON.parse(readFileSync(path, "utf8"));
+      if (!existsSync(path) && !existsSync(path + ".bak")) continue;
+      const load = (v: unknown): boolean => {
         if (key === "settings") this.updateSettings(v as Partial<Settings>);
         else if (key === "zoom") {
-          if (!v || typeof v !== "object" || Array.isArray(v))
-            throw new Error("Invalid zoom");
-          this.zoom = Object.fromEntries(
-            Object.entries(v).filter(
-              ([k, z]) =>
-                !["__proto__", "constructor", "prototype"].includes(k) &&
-                typeof z === "number" &&
-                z >= 0.25 &&
-                z <= 5,
-            ),
-          );
+          if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Invalid zoom");
+          this.zoom = Object.fromEntries(Object.entries(v).filter(([k, z]) =>
+            k.length > 0 && k.length <= 253 && !/[\s\u0000-\u001f]/.test(k) &&
+            !["__proto__", "constructor", "prototype"].includes(k) &&
+            typeof z === "number" && Number.isFinite(z) && z >= 0.25 && z <= 5).slice(-2000));
+          return JSON.stringify(this.zoom) !== JSON.stringify(v);
         } else {
-          if (
-            !Array.isArray(v) ||
-            v.length > 50000 ||
-            v.some((x) => !x || typeof x !== "object")
-          )
-            throw new Error("Invalid collection");
-          (this[key] as unknown) = v;
+          const loaded = loadCollection(key, v);
+          (this[key] as unknown) = loaded.value;
+          return loaded.repaired;
         }
+        return false;
+      };
+      try {
+        const repaired = load(readJSON(path));
+        if (repaired) {
+          quarantine(path);
+          this.warnings.push("Recovered damaged " + key + " records; original saved as a .corrupt backup.");
+          this.changed(key);
+        } else chmodSync(path, 0o600);
       } catch {
-        renameSync(path, path + ".corrupt-" + Date.now());
+        quarantine(path);
+        let recovered = false;
+        try {
+          load(readJSON(path + ".bak"));
+          recovered = true;
+        } catch {
+          quarantine(path + ".bak");
+        }
         this.warnings.push(
-          "Recovered damaged " +
-            key +
-            " data; original saved as a .corrupt backup.",
+          (recovered ? "Recovered " : "Recovered damaged ") + key + " data" +
+          (recovered ? " from its last valid copy." : "; original saved as a .corrupt backup."),
         );
+        this.changed(key);
       }
+    }
+    const folderIds = new Set(this.folders.map(folder => folder.id));
+    for (const bookmark of this.bookmarks) if (bookmark.folderId && !folderIds.has(bookmark.folderId)) {
+      bookmark.folderId = null;
+      this.changed("bookmarks");
     }
     this.history = this.history
       .filter(
@@ -153,14 +160,18 @@ export class Store {
     for (const key of this.dirty) {
       const path = join(this.directory, key + ".json");
       try {
-        writeFileSync(path + ".tmp", JSON.stringify(this[key]), {
-          mode: 0o600,
-        });
-        renameSync(path + ".tmp", path);
+        if (Object.hasOwn(storeLimits, key)) {
+          const limit = storeLimits[key as keyof typeof storeLimits];
+          if (key === "downloads") {
+            const active = this.downloads.filter(download => download.state === "progressing" || download.canResume);
+            this.downloads = [...active, ...this.downloads.filter(download => !active.includes(download)).slice(0, Math.max(0, limit - active.length))];
+          } else (this[key] as unknown[]) = (this[key] as unknown[]).slice(0, limit);
+        }
+        writeJSON(path, this[key]);
         this.dirty.delete(key);
       } catch (e) {
-        console.error("STUPID BROWSER data save failed", key, e);
-        this.warnings.push("Unable to save " + key + " data.");
+        console.error("STUPID BROWSER data save failed", key, (e as NodeJS.ErrnoException).code || "IO_ERROR");
+        if (!this.warnings.includes("Unable to save " + key + " data.")) this.warnings.push("Unable to save " + key + " data.");
       }
     }
   }
@@ -168,15 +179,15 @@ export class Store {
     if (!isWebURL(url)) return;
     let entry = this.history.find((h) => h.url === url);
     if (entry) {
-      entry.title = title;
+      entry.title = title.slice(0, 1000);
       entry.timestamp = Date.now();
-      entry.visitCount++;
+      entry.visitCount = Math.min(Number.MAX_SAFE_INTEGER, entry.visitCount + 1);
       entry.typed ||= typed;
     } else
       this.history.unshift({
         id: randomUUID(),
         url,
-        title,
+        title: title.slice(0, 1000),
         timestamp: Date.now(),
         visitCount: 1,
         typed,
@@ -186,6 +197,8 @@ export class Store {
     this.changed("history");
   }
   clearHistory(): void {
+    for (const key of ["history", "closedTabs", "windows"])
+      removeRecoveryFiles(join(this.directory, key + ".json"));
     this.history = [];
     this.changed("history");
   }
@@ -193,6 +206,7 @@ export class Store {
     validateAction("settings:save", patch);
     const next = { ...this.settings, ...patch };
     resolveInput(next.homepage, next);
+    if (next.startupPages.length > 200) throw new Error("The startup limit is 200 pages.");
     next.startupPages.forEach((p) => resolveInput(p, next));
     if (!isAbsolute(next.downloadPath) || next.downloadPath.includes("\0"))
       throw new Error("Download location must be an absolute directory.");

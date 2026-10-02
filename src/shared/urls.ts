@@ -9,10 +9,21 @@ const pages = new Set([
   "profiles",
 ]);
 export function internalPage(value: string): InternalPage | null {
-  const match = /^pixel:\/\/([a-z]+)\/?$/.exec(value);
-  return match && pages.has(match[1]) ? (match[1] as InternalPage) : null;
+  if (!validURLText(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "pixel:" && pages.has(url.hostname) &&
+      !url.username && !url.password && !url.port && !url.search && !url.hash &&
+      ["", "/"].includes(url.pathname)
+      ? url.hostname as InternalPage : null;
+  } catch { return null; }
+}
+export function validURLText(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 8192 &&
+    value.trim() === value && !/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
 }
 export function isWebURL(value: string): boolean {
+  if (!validURLText(value)) return false;
   try {
     const url = new URL(value);
     return (
@@ -26,12 +37,23 @@ export function isWebURL(value: string): boolean {
   }
 }
 export function guestURLAllowed(value: string): boolean {
-  return (
-    isWebURL(value) ||
-    value === "about:blank" ||
-    (value.startsWith("view-source:") && isWebURL(value.slice(12))) ||
-    /^blob:https?:\/\//.test(value)
-  );
+  if (!validURLText(value)) return false;
+  if (restorableURL(value)) return !internalPage(value);
+  try {
+    const url = new URL(value);
+    return url.protocol === "blob:" && isWebURL(url.pathname) &&
+      new URL(url.pathname).origin === url.origin;
+  } catch { return false; }
+}
+export function restorableURL(value: string): boolean {
+  return validURLText(value) && (isWebURL(value) || value === "about:blank" ||
+    !!internalPage(value) || (value.startsWith("view-source:") && isWebURL(value.slice(12))));
+}
+export function websiteRequestAllowed(value: string): boolean {
+  if (!validURLText(value)) return false;
+  try {
+    return ["http:", "https:", "ws:", "wss:", "data:", "blob:", "about:"].includes(new URL(value).protocol);
+  } catch { return false; }
 }
 export function resolveInput(
   value: string,
@@ -43,7 +65,7 @@ export function resolveInput(
   const input = value.trim();
   if (!input || input.length > 8192 || /[\u0000-\u001f]/.test(input))
     throw new Error("Enter a valid URL or search query.");
-  if (internalPage(input)) return input.replace(/\/$/, "");
+  if (internalPage(input)) return "pixel://" + internalPage(input);
   if (input.startsWith("view-source:") && isWebURL(input.slice(12)))
     return "view-source:" + new URL(input.slice(12)).href;
   if (isWebURL(input)) return new URL(input).href;
@@ -73,12 +95,13 @@ export function resolveInput(
   return template.replace("%s", query);
 }
 export function externalURLAllowed(value: string): boolean {
+  if (!validURLText(value) || value.length >= 4096) return false;
   try {
     const u = new URL(value);
     return (
       ["mailto:", "tel:", "steam:", "discord:"].includes(u.protocol) &&
-      value.length < 4096 &&
-      !/[\u0000-\u001f]/.test(value)
+      !u.username && !u.password && !!(u.hostname || u.pathname) &&
+      !decodeURIComponent(value).includes("\0")
     );
   } catch {
     return false;

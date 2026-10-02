@@ -1,8 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { PixelAPI, BrowserState } from "../shared/types";
 const api: PixelAPI = {
-  invoke: (action, payload) =>
-    ipcRenderer.invoke("pixel:action", action, payload),
+  invoke: async (action, payload) => {
+    const reply = await ipcRenderer.invoke("pixel:action", action, payload);
+    if (!reply || reply.ok !== true) throw new Error(typeof reply?.error === "string" ? reply.error : "Invalid browser reply.");
+    return reply.value;
+  },
   onState: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, state: BrowserState) =>
       callback(state);

@@ -1,3 +1,4 @@
+import { downloadRow } from "./pages/downloads";
 import type { BrowserState, TabState } from "../shared/types";
 import { el, button, input, highlight, check, select } from "./dom";
 import { icon, logo, type IconName } from "./icons";
@@ -242,7 +243,9 @@ export class Chrome {
     if (document.activeElement !== this.findInput)
       this.findInput.value = state.find.query;
     if (state.video.visible) {
-      const signature = JSON.stringify([state.video, state.videoTools]);
+      const sourceURLs = new Set(state.video.resources.map(resource => resource.url));
+      const videoDownloads = state.downloads.filter(download => sourceURLs.has(download.url)).slice(0, 10);
+      const signature = JSON.stringify([state.video, state.videoTools, videoDownloads]);
       if (signature !== this.videoSignature) {
         this.videoSignature = signature;
         this.videoPanel.replaceChildren(
@@ -266,6 +269,7 @@ export class Chrome {
           ...(state.videoTools.message
             ? [el("p", "hint", state.videoTools.message)]
             : []),
+          ...videoDownloads.map(downloadRow),
           ...state.video.resources.map((resource) =>
             el(
               "div",

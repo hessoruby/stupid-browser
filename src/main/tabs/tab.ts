@@ -14,6 +14,8 @@ export class Tab {
   contents!: Electron.WebContents;
   readonly session: Electron.Session;
   private releasing = false;
+  private destroyed = false;
+  private popups = { since: 0, count: 0 };
   private sleepTimer?: NodeJS.Timeout;
   inactiveSince = Date.now();
   private mediaPlaying = false;
@@ -34,7 +36,7 @@ export class Tab {
     this.session = temporary
       ? options?.webContents?.session ||
         options?.webPreferences?.session ||
-        owner.app.tempSession()
+        owner.app.tempSession(owner.privateMode)
       : options?.webPreferences?.session || owner.session;
     this.state = {
       id: randomUUID(),
@@ -77,10 +79,11 @@ export class Tab {
     });
     this.contents = this.view.webContents;
     const wc = this.contents;
+    const current = () => !this.destroyed && !this.state.sleeping && wc === this.contents && !wc.isDestroyed();
     wc.setAudioMuted(this.state.muted);
     wc.setBackgroundThrottling(true);
     const refresh = () => {
-      if (wc.isDestroyed()) return;
+      if (!current()) return;
       this.state.loading = wc.isLoading();
       this.state.canGoBack =
         wc.navigationHistory.canGoBack() || !!this.internalBack;
@@ -89,17 +92,19 @@ export class Tab {
       this.owner.changed();
     };
     wc.on("did-start-loading", () => {
+      if (!current()) return;
       this.state.error = undefined;
       refresh();
     });
     wc.on("did-stop-loading", refresh);
     wc.on("did-start-navigation", (details) => {
       if (
-        !details.isMainFrame ||
+        !current() || !details.isMainFrame ||
         details.isSameDocument ||
         !guestURLAllowed(details.url)
       )
         return;
+      if (internalPage(this.state.url) && details.url === "about:blank") return;
       owner.app.permissions.cancelFor(wc.id);
       owner.app.video.forget(wc.id);
       if (owner.active === this)
@@ -114,23 +119,27 @@ export class Tab {
       owner.changed();
     });
     wc.on("page-title-updated", (_e, title) => {
+      if (!current() || internalPage(this.state.url)) return;
       this.state.title = title.slice(0, 1000);
       owner.changed();
     });
     wc.on("page-favicon-updated", (_e, urls) => {
-      this.state.favicon = urls.find((u) => /^https?:\/\//.test(u)) || "";
-      if (!owner.privateMode && !this.state.temporary)
-        void owner.app.favicons.observe(this.state.url, this.state.favicon);
+      if (!current() || internalPage(this.state.url)) return;
+      this.state.favicon = urls.find((u) => guestURLAllowed(u) && !u.startsWith("blob:"))?.slice(0, 8192) || "";
+      owner.app.observeFavicon(this.session, this.state.url, this.state.favicon);
       owner.changed();
     });
     wc.on("did-navigate", (_e, url) => {
+      if (!current() || (internalPage(this.state.url) && url === "about:blank")) return;
       this.visits++;
       this.navigated(url);
     });
     wc.on("did-navigate-in-page", (_e, url, isMain) => {
-      if (isMain) this.navigated(url);
+      if (current() && isMain) this.navigated(url);
     });
     wc.on("did-finish-load", () => {
+      if (!current()) return;
+      if (internalPage(this.state.url)) { refresh(); return; }
       if (
         !owner.privateMode &&
         !this.state.temporary &&
@@ -145,8 +154,7 @@ export class Tab {
           .executeJavaScript(`scrollTo(${this.scroll.x},${this.scroll.y})`)
           .catch(() => {});
       }
-      if (!owner.privateMode && !this.state.temporary)
-        void owner.app.favicons.observe(wc.getURL(), this.state.favicon);
+      owner.app.observeFavicon(this.session, wc.getURL(), this.state.favicon);
       void wc
         .executeJavaScript(
           `(() => { window.__sbDirty = false; addEventListener('input', e => { if(e.isTrusted) window.__sbDirty = true; }, true); addEventListener('change', e => { if(e.isTrusted) window.__sbDirty = true; }, true); addEventListener('submit', () => { window.__sbDirty = false; }, true); })()`,
@@ -156,16 +164,18 @@ export class Tab {
       refresh();
     });
     wc.on("media-started-playing", () => {
+      if (!current()) return;
       this.mediaPlaying = true;
       refresh();
     });
     wc.on("media-paused", () => {
+      if (!current()) return;
       this.mediaPlaying = false;
       refresh();
     });
     wc.on("did-fail-load", (_e, code, description, url, isMain) => {
       if (
-        !isMain ||
+        !current() || !isMain ||
         code === -3 ||
         url !== this.state.url ||
         !owner.tabs.includes(this)
@@ -182,6 +192,14 @@ export class Tab {
       owner.changed();
     });
     wc.on("render-process-gone", (_e, details) => {
+      if (!current()) return;
+      owner.app.permissions.cancelFor(wc.id);
+      owner.app.uploads.delete(wc.id);
+      owner.app.video.forget(wc.id);
+      this.mediaPlaying = false;
+      void owner.app.recordings.tab.stopForTab(this).catch(() => owner.notify("Recording could not be finalized after this tab crashed."));
+      if (this.fullscreen) owner.setWebsiteFullscreen(false);
+      this.fullscreen = false;
       this.state.error = {
         code: "PAGE_CRASHED",
         description: `Renderer stopped: ${details.reason}`,
@@ -192,20 +210,24 @@ export class Tab {
       owner.changed();
     });
     wc.on("will-frame-navigate", (details) => {
+      if (!current()) { details.preventDefault(); return; }
       if (guestURLAllowed(details.url)) return;
       details.preventDefault();
       if (details.isMainFrame && externalURLAllowed(details.url))
-        void owner.external(details.url);
+        void owner.external(details.url).catch(() => owner.notify("External application could not open."));
     });
     wc.on("will-redirect", (event, url) => {
       if (!guestURLAllowed(url)) event.preventDefault();
     });
     wc.on("will-navigate", (_e) => owner.app.permissions.cancelFor(wc.id));
     wc.setWindowOpenHandler((details) => {
+      if (!current() || owner.disposing || internalPage(this.state.url)) return {action:"deny"};
       if (!guestURLAllowed(details.url)) {
-        if (externalURLAllowed(details.url)) void owner.external(details.url);
+        if (externalURLAllowed(details.url)) void owner.external(details.url).catch(() => owner.notify("External application could not open."));
         return { action: "deny" };
       }
+      if (Date.now() - this.popups.since > 10000) this.popups = {since:Date.now(),count:0};
+      if (++this.popups.count > 12 || owner.tabs.length >= 200 || owner.app.windows.length >= 20) return {action:"deny"};
       if (this.state.temporary) {
         owner.newTab(
           details.url,
@@ -269,17 +291,19 @@ export class Tab {
       }
     });
     wc.on("enter-html-full-screen", () => {
+      if (!current() || internalPage(this.state.url)) return;
       this.fullscreen = true;
       owner.setWebsiteFullscreen(true);
     });
     wc.on("leave-html-full-screen", () => {
+      if (!current()) return;
       this.fullscreen = false;
       owner.setWebsiteFullscreen(false);
     });
     wc.on("destroyed", () => {
       owner.app.permissions.cancelFor(wc.id);
       if (
-        !this.releasing &&
+        !this.destroyed && !this.releasing &&
         !this.state.sleeping &&
         wc === this.contents &&
         !owner.disposing &&
@@ -289,6 +313,7 @@ export class Tab {
     });
   }
   navigate(url: string, typed = false): void {
+    if (this.destroyed || this.owner.disposing || (!guestURLAllowed(url) && !internalPage(url))) throw new Error("Navigation is unavailable or its protocol is blocked.");
     if (this.state.sleeping) this.wake(false);
     this.mediaPlaying = false;
     this.skipVisit = false;
@@ -310,6 +335,8 @@ export class Tab {
       this.state.security = "internal";
       this.state.loading = false;
       this.state.canGoBack = !!this.internalBack;
+      if (this.contents.getURL() && this.contents.getURL() !== "about:blank")
+        void this.contents.loadURL("about:blank").catch(() => {});
       this.owner.layout();
       this.owner.changed();
       return;
@@ -372,7 +399,7 @@ export class Tab {
       this.owner.app.store.settings.sleepMinutes,
     );
     if (
-      !delay ||
+      this.destroyed || this.owner.disposing || !this.owner.tabs.includes(this) || !delay ||
       this.state.sleeping ||
       this.owner.active === this ||
       this.state.pinned ||
@@ -383,15 +410,16 @@ export class Tab {
     this.sleepTimer = setTimeout(() => {
       this.sleepTimer = undefined;
       void this.sleep(true).then((slept) => {
-        if (!slept && !this.state.sleeping && !this.owner.disposing) {
+        if (!slept && !this.destroyed && this.owner.tabs.includes(this) && !this.state.sleeping && !this.owner.disposing) {
           this.inactiveSince = Date.now() - delay + 5 * 60000;
           this.scheduleSleep();
         }
-      });
+      }).catch(() => { if (!this.destroyed && !this.owner.disposing) this.owner.notify("This tab could not safely be put to sleep."); });
     }, remaining);
     this.sleepTimer.unref();
   }
   async sleep(automatic = false): Promise<boolean> {
+    if (this.destroyed || this.owner.disposing || this.contents.isDestroyed()) return false;
     if (this.state.sleeping) return true;
     const wc = this.contents;
     const app = this.owner.app;
@@ -456,7 +484,7 @@ export class Tab {
     return true;
   }
   wake(load = true): void {
-    if (!this.state.sleeping) return;
+    if (this.destroyed || this.owner.disposing || !this.state.sleeping) return;
     this.state.sleeping = false;
     this.inactiveSince = Date.now();
     this.createContents();
@@ -475,6 +503,8 @@ export class Tab {
   private releaseContents(): void {
     if (this.sleepTimer) clearTimeout(this.sleepTimer);
     this.sleepTimer = undefined;
+    if (this.fullscreen) this.owner.setWebsiteFullscreen(false);
+    this.fullscreen = false;
     this.owner.app.video.forget(this.contents.id);
     this.owner.app.uploads.delete(this.contents.id);
     this.owner.app.permissions.cancelFor(this.contents.id);
@@ -486,6 +516,8 @@ export class Tab {
     this.releasing = false;
   }
   destroy(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
     if (!this.state.sleeping) this.releaseContents();
     if (this.state.temporary)
       void this.owner.app.disposeTempSession(this.session).catch(console.error);

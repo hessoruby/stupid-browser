@@ -1,12 +1,15 @@
 import { shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
-import { join, basename, extname } from "node:path";
+import { downloadName, downloadDestination } from "./paths";
 import type { Store } from "../storage/store";
 import type { DownloadState } from "../../shared/types";
 import { isWebURL } from "../../shared/urls";
 export class DownloadManager {
   private owners = new Map<string, number>();
+  private sessions = new Map<string, Electron.Session>();
+  private visiblePrivate = new Set<string>();
+  private closedSessions = new WeakSet<Electron.Session>();
   busy(tabId: string, webContentsId: number): boolean {
     if ([...this.owners.values()].includes(webContentsId)) return true;
     return [...this.store.downloads, ...this.privateRecords].some(
@@ -25,42 +28,33 @@ export class DownloadManager {
   constructor(
     private store: Store,
     private changed: () => void,
-    private notify: (message: string) => void,
+    private notify: (message: string, privateMode: boolean) => void,
   ) {}
-  attach(ses: Electron.Session, privateMode: boolean, temporary = false): void {
+  attach(ses: Electron.Session, privateMode: boolean, temporary = false, visibleInPrivate = privateMode): void {
     if (this.attached.has(ses)) return;
     this.attached.add(ses);
     ses.on("will-download", (event, item, wc) => {
       const records = privateMode ? this.privateRecords : this.store.downloads;
-      const name =
-        basename(item.getFilename()).replace(/[\x00-\x1f]/g, "") || "download";
-      try {
-        mkdirSync(this.store.settings.downloadPath, { recursive: true });
-      } catch (error) {
+      const name = downloadName(item.getFilename());
+      if (this.items.size + this.external.size >= 50 || this.closedSessions.has(ses)) {
         event.preventDefault();
-        this.notify(
-          `Cannot create download directory: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        this.notify("Download limit reached or its temporary session has closed.", visibleInPrivate);
         return;
       }
-      let destination = join(this.store.settings.downloadPath, name);
-      const extension = extname(name);
-      const base = name.slice(0, name.length - extension.length);
-      for (
-        let n = 1;
-        existsSync(destination) ||
-        [...this.store.downloads, ...this.privateRecords].some(
-          (d) => d.state === "progressing" && d.path === destination,
-        );
-        n++
-      )
-        destination = join(
-          this.store.settings.downloadPath,
-          `${base} (${n})${extension}`,
-        );
-      if (this.store.settings.askDownloadLocation)
-        item.setSaveDialogOptions({ defaultPath: destination });
-      else item.setSavePath(destination);
+      let selected: ReturnType<typeof downloadDestination> | undefined;
+      try {
+        mkdirSync(this.store.settings.downloadPath, { recursive: true });
+        selected = downloadDestination(this.store.settings.downloadPath, name, !this.store.settings.askDownloadLocation,
+          [...this.store.downloads, ...this.privateRecords].filter(d => d.state === "progressing").map(d => d.path));
+        if (this.store.settings.askDownloadLocation) item.setSaveDialogOptions({ defaultPath: selected.path });
+        else item.setSavePath(selected.path);
+      } catch (error) {
+        selected?.discardEmpty();
+        event.preventDefault();
+        this.notify("Download destination is unavailable. Check its location and permissions.", visibleInPrivate);
+        return;
+      }
+      const destination = selected.path;
       const record: DownloadState = {
         id: randomUUID(),
         name,
@@ -77,6 +71,8 @@ export class DownloadManager {
         temporary,
       };
       records.unshift(record);
+      this.sessions.set(record.id, ses);
+      if (visibleInPrivate) this.visiblePrivate.add(record.id);
       this.items.set(record.id, item);
       if (wc) this.owners.set(record.id, wc.id);
       let lastTime = Date.now(),
@@ -106,6 +102,7 @@ export class DownloadManager {
       });
       item.once("done", (_e, state) => {
         record.state = state;
+        if (state === "interrupted") record.error = "The server stopped or rejected this download. The source may have expired or require the original page session. Scan again and retry.";
         record.received = item.getReceivedBytes();
         record.path = item.getSavePath() || destination;
         record.paused = false;
@@ -113,40 +110,59 @@ export class DownloadManager {
         record.speed = 0;
         this.items.delete(record.id);
         this.owners.delete(record.id);
+        if (state !== "completed") selected.discardEmpty();
+        if (this.closedSessions.has(ses)) this.removeRecord(record.id);
         this.persist(privateMode);
         this.notify(
           state === "completed"
             ? `Downloaded ${name}`
             : `Download ${state}: ${name}`,
+          visibleInPrivate,
         );
       });
       this.persist(privateMode);
     });
   }
   private persist(privateMode: boolean): void {
+    const prune = (records: DownloadState[]) => {
+      const active = new Set(records.filter(record => this.items.has(record.id) || this.external.has(record.id)));
+      const history = new Set(records.filter(record => !active.has(record)).slice(0, 2000 - active.size));
+      return records.filter(record => active.has(record) || history.has(record));
+    };
+    this.store.downloads = prune(this.store.downloads);
+    this.privateRecords = prune(this.privateRecords);
+    const retained = new Set([...this.store.downloads, ...this.privateRecords].map(record => record.id));
+    for (const id of this.sessions.keys()) if (!retained.has(id)) this.removeRecord(id);
+    for (const id of this.visiblePrivate) if (!retained.has(id)) this.visiblePrivate.delete(id);
     if (!privateMode) this.store.changed("downloads");
     this.changed();
   }
   list(privateMode: boolean): DownloadState[] {
     return privateMode
-      ? this.privateRecords
+      ? this.privateRecords.filter(d => this.visiblePrivate.has(d.id))
       : [
           ...this.store.downloads,
-          ...this.privateRecords.filter((d) => d.temporary),
+          ...this.privateRecords.filter((d) => d.temporary && !this.visiblePrivate.has(d.id)),
         ];
   }
   addExternal(
     record: DownloadState,
     controls: Partial<Record<"pause" | "resume" | "cancel", () => void>>,
+    visibleInPrivate = record.private,
+    session?: Electron.Session,
   ): void {
     (record.private ? this.privateRecords : this.store.downloads).unshift(
       record,
     );
     this.external.set(record.id, controls);
+    if (session) this.sessions.set(record.id, session);
+    if (visibleInPrivate) this.visiblePrivate.add(record.id);
     this.updateExternal(record);
   }
   updateExternal(record: DownloadState): void {
     if (record.state !== "progressing") this.external.delete(record.id);
+    const session = this.sessions.get(record.id);
+    if (session && this.closedSessions.has(session) && record.state !== "progressing") this.removeRecord(record.id);
     this.persist(record.private);
   }
   async action(
@@ -174,7 +190,9 @@ export class DownloadManager {
     } else if (action === "cancel" && item) item.cancel();
     else if (action === "retry") {
       if (!isWebURL(record.url)) throw new Error("Cannot retry this protocol.");
-      ses.downloadURL(record.url);
+      const source = this.sessions.get(id) || ses;
+      if (record.temporary && !this.sessions.has(id)) throw new Error("This temporary download session has closed.");
+      source.downloadURL(record.url);
     } else if (action === "open" && record.state === "completed") {
       if (!existsSync(record.path))
         throw new Error("The downloaded file was moved or deleted.");
@@ -190,12 +208,13 @@ export class DownloadManager {
   clear(privateMode: boolean): void {
     if (privateMode)
       this.privateRecords = this.privateRecords.filter(
-        (d) => d.state === "progressing",
+        (d) => d.state === "progressing" || !this.visiblePrivate.has(d.id),
       );
     else
       this.store.downloads = this.store.downloads.filter(
         (d) => d.state === "progressing",
       );
+    if (!privateMode) this.privateRecords = this.privateRecords.filter(d => d.state === "progressing" || this.visiblePrivate.has(d.id));
     this.persist(privateMode);
   }
   forgetPrivate(): void {
@@ -203,6 +222,23 @@ export class DownloadManager {
       this.items.get(record.id)?.cancel();
       this.external.get(record.id)?.cancel?.();
     }
-    this.privateRecords = this.privateRecords.filter((d) => d.temporary);
+    for (const record of this.privateRecords.filter(d => this.visiblePrivate.has(d.id))) this.removeRecord(record.id);
+  }
+  forgetTemporary(ses: Electron.Session): void {
+    this.closedSessions.add(ses);
+    for (const [id, session] of this.sessions)
+      if (session === ses && !this.items.has(id) && !this.external.has(id)) this.removeRecord(id);
+    this.changed();
+  }
+  private removeRecord(id: string): void {
+    this.privateRecords = this.privateRecords.filter(record => record.id !== id);
+    this.sessions.delete(id);
+    this.visiblePrivate.delete(id);
+  }
+  sourceSession(id: string, fallback: Electron.Session): Electron.Session {
+    const record = [...this.store.downloads, ...this.privateRecords].find(record => record.id === id);
+    const session = this.sessions.get(id);
+    if (record?.temporary && (!session || this.closedSessions.has(session))) throw new Error("This temporary download session has closed.");
+    return session || fallback;
   }
 }

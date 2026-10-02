@@ -148,6 +148,7 @@ export async function execute(
     case "bookmark:toggle":
       if (tab && isWebURL(tab.state.url)) {
         const existing = store.bookmarks.find((b) => b.url === tab.state.url);
+        if (!existing && store.bookmarks.length >= 10000) throw new Error("The bookmark limit is 10000.");
         if (existing)
           store.bookmarks = store.bookmarks.filter((b) => b.id !== existing.id);
         else
@@ -170,6 +171,7 @@ export async function execute(
       if (p.folderId && !store.folders.some((f) => f.id === p.folderId))
         throw new Error("Folder not found.");
       const existing = store.bookmarks.find((b) => b.id === p.id);
+      if (!existing && store.bookmarks.length >= 10000) throw new Error("The bookmark limit is 10000.");
       if (p.id && !existing) throw new Error("Bookmark not found.");
       if (existing)
         Object.assign(existing, {
@@ -198,6 +200,7 @@ export async function execute(
       const p = data(action);
       if (!p.title.trim()) throw new Error("Enter a folder name.");
       const existing = store.folders.find((f) => f.id === p.id);
+      if (!existing && store.folders.length >= 1000) throw new Error("The folder limit is 1000.");
       if (existing) existing.title = p.title.trim();
       else store.folders.push({ id: randomUUID(), title: p.title.trim() });
       store.changed("folders");
@@ -265,6 +268,7 @@ export async function execute(
       if (!p.id && store.shortcuts.some((s) => s.url === url))
         throw new Error("That shortcut already exists.");
       const existing = store.shortcuts.find((s) => s.id === p.id);
+      if (!existing && store.shortcuts.length >= 128) throw new Error("The shortcut limit is 128.");
       if (p.id && !existing) throw new Error("Shortcut not found.");
       if (existing) {
         if (existing.url !== url) owner.app.favicons.invalidate(url);
@@ -330,6 +334,9 @@ export async function execute(
             owner.tabs.some((t) => t.state.id === record.tabId)
               ? record.tabId
               : owner.activeId,
+            !!record.temporary,
+            owner.privateMode,
+            owner.app.downloads.sourceSession(record.id, owner.session),
           );
           break;
         }
@@ -359,7 +366,7 @@ export async function execute(
         );
         store.changed("permissions");
       }
-      owner.app.permissions.reset(owner.session);
+      owner.app.permissions.reset(owner.session, p.origin);
       changed();
       break;
     }
@@ -411,8 +418,9 @@ export async function execute(
               );
         wc.setZoomFactor(factor);
         tab.state.zoom = factor;
-        if (!owner.privateMode) {
+        if (!owner.privateMode && !tab.state.temporary && tab.domain()) {
           store.zoom[tab.domain()] = factor;
+          store.zoom = Object.fromEntries(Object.entries(store.zoom).slice(-2000));
           store.changed("zoom");
         }
       }
@@ -520,8 +528,9 @@ export async function execute(
           message: "Checking this page for downloadable video…",
         });
         owner.changed();
-        let resources = await owner.app.video.inspect(wc);
+        let resources: typeof owner.video.resources = [];
         let failure = "";
+        try { resources = await owner.app.video.inspect(wc); } catch (error) { failure = error instanceof Error ? error.message : "Video scan failed."; }
         const hostname = new URL(pageURL).hostname;
         if (
           !resources.length ||
@@ -581,8 +590,11 @@ export async function execute(
           directory,
           owner.privateMode,
           tab?.state.id,
+          !!tab?.state.temporary,
+          owner.privateMode,
+          tab?.session,
         );
-      } else wc.downloadURL(resource.url);
+      } else wc.downloadURL(resource.url, { headers: { Referer: wc.getURL() } });
       owner.notify("Video download started. Open Downloads to track it.");
       break;
     }

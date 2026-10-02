@@ -21,7 +21,7 @@ export function downloadsPage(initial: BrowserState): Page {
     const key = JSON.stringify(state.downloads);
     if (key === signature) return;
     signature = key;
-    list.replaceChildren(...state.downloads.map((d) => row(d)));
+    list.replaceChildren(...state.downloads.map((d) => downloadRow(d)));
     if (!state.downloads.length)
       list.append(
         empty("NO DOWNLOADS", "Files you download will appear here."),
@@ -30,7 +30,7 @@ export function downloadsPage(initial: BrowserState): Page {
   update(initial);
   return { element, update };
 }
-function row(d: DownloadState): HTMLElement {
+export function downloadRow(d: DownloadState): HTMLElement {
   const percent = d.total
     ? Math.min(100, Math.round((d.received / d.total) * 100))
     : 0;

@@ -1,4 +1,4 @@
-import { app, session, ipcMain, protocol } from "electron";
+import { app, session, ipcMain, protocol, webContents } from "electron";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -15,6 +15,7 @@ import { execute } from "./ipc/actions";
 import { validateAction } from "../shared/validation";
 import { isDefaultBrowser } from "./system/linux";
 import type { SavedWindow } from "../shared/types";
+import { internalPage, isWebURL, websiteRequestAllowed } from "../shared/urls";
 export class PixelApplication {
   readonly store: Store;
   readonly downloads: DownloadManager;
@@ -22,6 +23,7 @@ export class PixelApplication {
   readonly siteVideo: SiteVideoManager;
   readonly recordings: RecordingManager;
   readonly favicons: FaviconCache;
+  private readonly isolatedFavicons = new WeakMap<Electron.Session, FaviconCache>();
   readonly uploads = new Map<number, Set<number>>();
   readonly permissions: PermissionManager;
   readonly uiSession: Electron.Session;
@@ -51,7 +53,7 @@ export class PixelApplication {
     this.downloads = new DownloadManager(
       this.store,
       () => this.broadcast(),
-      (message) => this.windows.forEach((w) => w.notify(message)),
+      (message, privateMode) => this.windows.filter(w => w.privateMode === privateMode).forEach((w) => w.notify(message)),
     );
     this.siteVideo = new SiteVideoManager(this.downloads, () =>
       this.broadcast(),
@@ -70,7 +72,7 @@ export class PixelApplication {
         owner.permissionPrompt = prompt;
         owner.changed();
       }
-    });
+    }, wc => this.windows.some(w => !w.disposing && w.tabs.some(t => t.contents === wc && !t.state.sleeping && !t.state.error && !internalPage(t.state.url))));
     this.configureSession(this.normalSession, false);
     this.recordings.attach(this.uiSession);
     this.uiSession.protocol.handle("pixel-app", async (request) => {
@@ -82,38 +84,43 @@ export class PixelApplication {
         "/stupid-browser-newtab.png": "image/png",
       };
       if (
-        url.host !== "ui" ||
+        url.protocol !== "pixel-app:" || url.host !== "ui" || url.username || url.password || url.search || url.hash ||
         !Object.hasOwn(files, url.pathname) ||
         request.method !== "GET"
       )
         return new Response("Not found", { status: 404 });
-      return new Response(
+      try { return new Response(
         await readFile(join(root, "dist/renderer", url.pathname.slice(1))),
         {
           headers: {
             "Content-Type": files[url.pathname],
             "Content-Security-Policy":
-              "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+              "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'none'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
           },
         },
-      );
+      ); } catch { console.error("Browser interface resource unavailable."); return new Response("Resource unavailable", {status:503}); }
     });
     ipcMain.handle(
       "pixel:action",
       async (event, action: unknown, payload: unknown) => {
+        try {
         const owner = this.windows.find(
           (w) => w.window.webContents === event.sender,
         );
         if (
-          !owner ||
+          !owner || owner.disposing || owner.window.isDestroyed() || event.sender.isDestroyed() ||
+          !event.senderFrame || event.senderFrame.isDestroyed() ||
           event.senderFrame !== event.sender.mainFrame ||
           event.senderFrame.url !== "pixel-app://ui/index.html"
         )
           throw new Error("Untrusted browser IPC sender.");
         validateAction(action, payload);
-        return execute(owner, action, payload);
+        return { ok: true, value: await execute(owner, action, payload) };
+        } catch (error) {
+          return {ok:false,error: error instanceof Error ? error.message.slice(0, 8192) : "Browser action failed."};
+        }
       },
     );
   }
@@ -121,8 +128,9 @@ export class PixelApplication {
     ses: Electron.Session,
     privateMode: boolean,
     temporary = false,
+    visibleInPrivate = privateMode,
   ): void {
-    this.downloads.attach(ses, privateMode, temporary);
+    this.downloads.attach(ses, privateMode, temporary, visibleInPrivate);
     this.permissions.attach(ses, privateMode);
     ses.setUserAgent(this.normalSession.getUserAgent());
     ses.webRequest.onBeforeRequest((details, callback) => {
@@ -132,7 +140,11 @@ export class PixelApplication {
         pending.add(details.id);
         this.uploads.set(details.webContentsId, pending);
       }
-      callback({ cancel: /^(?:pixel-app|file):/.test(details.url) });
+      const tools = details.webContentsId !== undefined && this.windows.some(window =>
+        window.window.webContents.devToolsWebContents?.id === details.webContentsId ||
+        window.tabs.some(tab => !tab.contents.isDestroyed() && tab.contents.devToolsWebContents?.id === details.webContentsId));
+      const frontend = details.webContentsId !== undefined && webContents.fromId(details.webContentsId)?.getType() === "remote" && new URL(details.url).protocol === "devtools:";
+      callback({ cancel: !websiteRequestAllowed(details.url) && !tools && !frontend });
     });
     const completed = (
       details:
@@ -151,17 +163,32 @@ export class PixelApplication {
       callback({});
     });
   }
-  tempSession(): Electron.Session {
+  tempSession(privateWindow = false): Electron.Session {
     const ses = session.fromPartition("pixel-temp-" + randomUUID(), {
       cache: false,
     });
-    this.configureSession(ses, true, true);
+    this.configureSession(ses, true, true, privateWindow);
     return ses;
   }
   async disposeTempSession(ses: Electron.Session): Promise<void> {
+    this.isolatedFavicons.get(ses)?.close();
+    this.isolatedFavicons.delete(ses);
+    this.permissions.forgetPrivate(ses);
+    this.downloads.forgetTemporary(ses);
     await ses.clearStorageData();
     await ses.clearCache();
     await ses.closeAllConnections();
+  }
+  observeFavicon(ses: Electron.Session, url: string, source: string): void {
+    let cache = this.favicons;
+    if (ses !== this.normalSession) {
+      cache = this.isolatedFavicons.get(ses)!;
+      if (!cache) { cache = new FaviconCache(undefined, () => this.broadcast()); this.isolatedFavicons.set(ses, cache); }
+    }
+    void cache.observe(url, source).catch(() => console.warn("Favicon update unavailable."));
+  }
+  faviconImage(ses: Electron.Session, url: string): string {
+    return (ses === this.normalSession ? this.favicons : this.isolatedFavicons.get(ses))?.image(url) || "";
   }
   createWindow(
     privateMode = false,
@@ -169,6 +196,7 @@ export class PixelApplication {
     saved?: SavedWindow,
     inheritedSession?: Electron.Session,
   ): PixelWindow {
+    if (this.quitting || this.windows.length >= 20) throw new Error("This browser cannot open more windows.");
     let ses = this.normalSession;
     if (privateMode) {
       if (!this.privateSession) {
@@ -183,6 +211,7 @@ export class PixelApplication {
     const window = new PixelWindow(this, privateMode, ses, urls, saved);
     this.windows.push(window);
     void isDefaultBrowser().then((result) => {
+      if (window.disposing || window.window.isDestroyed()) return;
       window.defaultBrowser = result;
       window.changed();
     });
@@ -216,15 +245,20 @@ export class PixelApplication {
       this.downloads.forgetPrivate();
       this.permissions.forgetPrivate(this.privateSession);
       const ses = this.privateSession;
+      this.isolatedFavicons.get(ses)?.close();
+      this.isolatedFavicons.delete(ses);
       this.privateSession = undefined;
       void ses
         .clearStorageData()
         .then(() => ses.clearCache())
+        .then(() => ses.closeAllConnections())
         .catch(console.error);
     }
     if (this.windows.length) this.saveSession();
   }
   openExternalURLs(urls: string[]): void {
+    urls = urls.filter(isWebURL).slice(0, 50);
+    if (!urls.length) return;
     const target = this.windows.find((w) => !w.privateMode);
     if (target) {
       urls.forEach((url) => target.newTab(url));
