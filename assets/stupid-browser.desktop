@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Stupid Browser
+GenericName=Web Browser
+Comment=An original monochrome Chromium browser
+Exec=stupid-browser %U
+Icon=stupid-browser
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=stupid-browser
+Keywords=Browser;Web;Internet;Pixel;

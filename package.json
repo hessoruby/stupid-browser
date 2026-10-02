@@ -1,0 +1,79 @@
+{
+  "name": "stupid-browser",
+  "productName": "Stupid Browser",
+  "version": "0.1.0",
+  "description": "An original monochrome Chromium desktop browser",
+  "main": "dist/main/main.js",
+  "author": "Stupid Browser contributors",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "dev": "npm run build && node scripts/start.mjs",
+    "start": "node scripts/start.mjs",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "node scripts/smoke.mjs",
+    "pack": "npm run build && electron-builder --linux dir",
+    "dist": "npm run build && electron-builder --linux AppImage tar.gz",
+    "install:local": "node scripts/install-linux.mjs",
+    "video:setup": "node scripts/install-video-tools.mjs",
+    "test:video": "node --import tsx scripts/video-smoke.ts",
+    "test:tabs": "node scripts/tabs-shortcuts-smoke.mjs",
+    "test:profiles": "node --import tsx scripts/profiles-smoke.ts",
+    "test:recording": "node scripts/recording-smoke.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "44.5.1",
+    "electron-builder": "26.15.3",
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0",
+    "tsx": "^4.20.0",
+    "typescript": "7.0.2"
+  },
+  "build": {
+    "appId": "org.stupid.browser",
+    "productName": "Stupid Browser",
+    "executableName": "stupid-browser",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Network;WebBrowser",
+      "icon": "assets/icons",
+      "desktop": {
+        "entry": {
+          "Name": "Stupid Browser",
+          "StartupWMClass": "stupid-browser",
+          "MimeType": "text/html;x-scheme-handler/http;x-scheme-handler/https;",
+          "Categories": "Network;WebBrowser;",
+          "Keywords": "Browser;Web;Internet;",
+          "Terminal": "false"
+        }
+      },
+      "artifactName": "Stupid-Browser-${version}-${arch}.${ext}",
+      "syncDesktopName": true
+    },
+    "protocols": [
+      {
+        "name": "Web",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ]
+  },
+  "desktopName": "stupid-browser.desktop"
+}
