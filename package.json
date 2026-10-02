@@ -15,6 +15,8 @@
     "test:e2e": "node scripts/smoke.mjs",
     "pack": "npm run build && electron-builder --linux dir",
     "dist": "npm run build && electron-builder --linux AppImage tar.gz",
+    "pack:win": "npm run build && electron-builder --win zip",
+    "dist:win": "npm run build && electron-builder --win nsis zip",
     "install:local": "node scripts/install-linux.mjs",
     "video:setup": "node scripts/install-video-tools.mjs",
     "test:video": "node --import tsx scripts/video-smoke.ts",
@@ -72,6 +74,22 @@
       },
       "artifactName": "Stupid-Browser-${version}-${arch}.${ext}",
       "syncDesktopName": true
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "assets/icons/stupid-browser.ico",
+      "artifactName": "Stupid-Browser-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Stupid Browser",
+      "runAfterFinish": false
     },
     "protocols": [
       {

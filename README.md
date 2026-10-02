@@ -88,6 +88,24 @@ If FUSE is unavailable:
 
 The tar.gz contains the portable application directory. Extract it and run its `stupid-browser` executable. There are no bundled `.deb` or `.rpm` targets in this release.
 
+## Windows build
+
+Build a portable Windows ZIP from Linux, macOS, or Windows:
+
+```bash
+npm run pack:win
+```
+
+The ZIP is written to `release/Stupid-Browser-0.1.0-x64.zip`. On Windows, extract it and run `stupid-browser.exe`.
+
+For the optional graphical installer, use Windows or a Linux machine with Wine:
+
+```bash
+npm run dist:win
+```
+
+This produces an NSIS installer and a portable ZIP. The installer registers the application shortcuts; choosing it as the default browser remains an explicit Windows user action.
+
 ## Default browser
 
 Installing the desktop entry does **not** change your default browser. In Settings, press **SET AS DEFAULT BROWSER**. The application uses `xdg-settings` and `xdg-mime` for HTTP, HTTPS and HTML.
