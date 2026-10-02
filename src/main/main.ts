@@ -6,6 +6,8 @@ import { PixelApplication } from "./application";
 import { isWebURL } from "../shared/urls";
 import { unsafeRuntimeOption, guardedSwitches } from "./security/runtime";
 import { readJSON } from "./storage/files";
+import { BrowserLock } from "./profiles/browser-lock";
+import { unlockBrowser, LockClosed } from "./profiles/unlock-window";
 const unsafeOption = unsafeRuntimeOption([
   ...process.argv,
   ...guardedSwitches
@@ -55,6 +57,7 @@ const owned = app.requestSingleInstanceLock();
 let pixel: PixelApplication | undefined;
 const pending: string[] = [];
 const urlArgs = (args: string[]) => args.filter(isWebURL).slice(0, 50);
+const queueURLs = (urls: string[]): void => { pending.push(...urls.slice(0, Math.max(0, 50 - pending.length))); };
 if (!owned) app.quit();
 else {
   app.on("second-instance", (_e, args) => {
@@ -66,13 +69,13 @@ else {
         win?.show();
         win?.focus();
       }
-    } else pending.push(...urls);
+    } else queueURLs(urls);
   });
   app.on("open-url", (event, url) => {
     event.preventDefault();
     if (isWebURL(url)) {
       if (pixel) pixel.openExternalURLs([url]);
-      else pending.push(url);
+      else queueURLs([url]);
     }
   });
   app.on(
@@ -82,12 +85,14 @@ else {
       callback(false);
     },
   );
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     const root = join(__dirname, "../..");
+    const dismissLock = await unlockBrowser(new BrowserLock(registry.root), root);
     pixel = new PixelApplication(
       root,
       new ProfileController(registry, authenticatedProfile, root),
     );
+    await pixel.blocker.ready;
     pixel.store.warnings.push(...registry.warnings);
     const urls = [...urlArgs(process.argv), ...pending];
     if (
@@ -113,7 +118,9 @@ else {
           ? pixel.store.settings.startupPages
           : [],
       );
+    dismissLock();
   }).catch((error: NodeJS.ErrnoException) => {
+    if (error instanceof LockClosed) { app.exit(0); return; }
     console.error("Browser startup failed:", error.code || "STARTUP_ERROR");
     app.exit(1);
   });

@@ -126,6 +126,7 @@ const schemas: Record<Action, Record<string, Rule> | null> = {
     password: (v) => typeof v === "string" && v.length <= 256,
   },
   "profiles:logout": null,
+  "profiles:delete": { id, password: v => typeof v === "string" && v.length <= 256 && !v.includes("\0") },
   "recording:prepare": null,
   "recording:native-start": { id },
   "recording:native-stop": { id },
@@ -143,6 +144,13 @@ const schemas: Record<Action, Record<string, Rule> | null> = {
   "video:inspect": null,
   "video:close": null,
   "video:download": { id },
+  "blocker:configure": { mode: optional(one("off", "balanced", "strict")), easyList: optional(bool), easyPrivacy: optional(bool) },
+  "blocker:site": { disabled: bool },
+  "blocker:remove-exception": {
+    hostname: v => typeof v === "string" && v.length > 0 && v.length <= 253 &&
+      /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:]+\])$/.test(v),
+  },
+  "blocker:update": null,
 };
 export function validateAction(
   action: unknown,

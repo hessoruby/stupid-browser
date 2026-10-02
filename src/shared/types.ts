@@ -122,6 +122,26 @@ export interface RecordingState {
   path?: string;
   startedAt?: number;
 }
+export type BlockerMode = "off" | "balanced" | "strict";
+export interface BlockerPreferences {
+  mode: BlockerMode;
+  easyList: boolean;
+  easyPrivacy: boolean;
+  exceptions: string[];
+}
+export interface BlockerState extends BlockerPreferences {
+  active: boolean;
+  site: string;
+  siteDisabled: boolean;
+  local: boolean;
+  ready: boolean;
+  ads: number;
+  trackers: number;
+  total: number;
+  lastUpdate: number;
+  updating: boolean;
+  message: string;
+}
 export interface BrowserState {
   windowId: number;
   private: boolean;
@@ -152,6 +172,7 @@ export interface BrowserState {
   recording: RecordingState;
   videoTools: { updating: boolean; message: string };
   video: { visible: boolean; resources: VideoResource[]; message: string };
+  blocker: BlockerState;
 }
 export interface ActionPayloads {
   "state:get": undefined;
@@ -235,6 +256,7 @@ export interface ActionPayloads {
   "profiles:refresh": undefined;
   "profiles:create": { username: string; password: string };
   "profiles:open": { id: string; password: string };
+  "profiles:delete": { id: string; password: string };
   "profiles:logout": undefined;
   "recording:prepare": undefined;
   "recording:native-start": { id: string };
@@ -247,6 +269,10 @@ export interface ActionPayloads {
   "video:inspect": undefined;
   "video:close": undefined;
   "video:download": { id: string };
+  "blocker:configure": { mode?: BlockerMode; easyList?: boolean; easyPrivacy?: boolean };
+  "blocker:site": { disabled: boolean };
+  "blocker:remove-exception": { hostname: string };
+  "blocker:update": undefined;
 }
 export type Action = keyof ActionPayloads;
 export interface PixelAPI {

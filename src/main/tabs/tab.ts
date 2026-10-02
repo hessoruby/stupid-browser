@@ -79,6 +79,7 @@ export class Tab {
     });
     this.contents = this.view.webContents;
     const wc = this.contents;
+    owner.app.blocker.attachContents(wc, () => this.state.url, () => { if (owner.active === this) owner.changed(false); });
     const current = () => !this.destroyed && !this.state.sleeping && wc === this.contents && !wc.isDestroyed();
     wc.setAudioMuted(this.state.muted);
     wc.setBackgroundThrottling(true);
@@ -105,6 +106,7 @@ export class Tab {
       )
         return;
       if (internalPage(this.state.url) && details.url === "about:blank") return;
+      owner.app.blocker.navigation(wc.id);
       owner.app.permissions.cancelFor(wc.id);
       owner.app.video.forget(wc.id);
       if (owner.active === this)
@@ -135,7 +137,10 @@ export class Tab {
       this.navigated(url);
     });
     wc.on("did-navigate-in-page", (_e, url, isMain) => {
-      if (current() && isMain) this.navigated(url);
+      if (current() && isMain) {
+        if (this.state.url.split("#")[0] !== url.split("#")[0]) owner.app.blocker.navigation(wc.id);
+        this.navigated(url);
+      }
     });
     wc.on("did-finish-load", () => {
       if (!current()) return;
@@ -226,6 +231,7 @@ export class Tab {
         if (externalURLAllowed(details.url)) void owner.external(details.url).catch(() => owner.notify("External application could not open."));
         return { action: "deny" };
       }
+      if (owner.app.blocker.popup(wc, details.url, this.state.url)) return { action: "deny" };
       if (Date.now() - this.popups.since > 10000) this.popups = {since:Date.now(),count:0};
       if (++this.popups.count > 12 || owner.tabs.length >= 200 || owner.app.windows.length >= 20) return {action:"deny"};
       if (this.state.temporary) {
@@ -315,6 +321,7 @@ export class Tab {
   navigate(url: string, typed = false): void {
     if (this.destroyed || this.owner.disposing || (!guestURLAllowed(url) && !internalPage(url))) throw new Error("Navigation is unavailable or its protocol is blocked.");
     if (this.state.sleeping) this.wake(false);
+    this.owner.app.blocker.navigation(this.contents.id);
     this.mediaPlaying = false;
     this.skipVisit = false;
     this.owner.app.permissions.cancelFor(this.contents.id);
@@ -501,6 +508,7 @@ export class Tab {
     this.owner.changed();
   }
   private releaseContents(): void {
+    this.owner.app.blocker.forgetContents(this.contents.id);
     if (this.sleepTimer) clearTimeout(this.sleepTimer);
     this.sleepTimer = undefined;
     if (this.fullscreen) this.owner.setWebsiteFullscreen(false);

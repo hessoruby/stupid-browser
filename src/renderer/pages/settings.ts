@@ -11,6 +11,7 @@ import {
 } from "../dom";
 import { icon } from "../icons";
 import { send, invoke } from "../bridge";
+import { BlockerSettings } from "../components/blocker";
 export function settingsPage(initial: BrowserState): Page {
   let state = initial;
   const element = el("section", "page");
@@ -18,6 +19,7 @@ export function settingsPage(initial: BrowserState): Page {
     el("div", "page-heading", icon("settings"), el("h1", "", "SETTINGS")),
   );
   const form = el("form");
+  const blocker = new BlockerSettings();
   const s = initial.settings;
   const startup = select(
       [
@@ -122,6 +124,7 @@ export function settingsPage(initial: BrowserState): Page {
         "Chromium manages cookies, localStorage, IndexedDB and service workers. Clearing site data signs you out.",
       ),
       button("CLEAR BROWSING DATA", clearData),
+      blocker.element,
       el("h3", "", "SITE PERMISSIONS"),
       permissions,
     ),
@@ -180,6 +183,7 @@ export function settingsPage(initial: BrowserState): Page {
   let signature = "";
   const update = (next: BrowserState) => {
     state = next;
+    blocker.update(state.blocker, state.private || !!state.tabs.find(tab => tab.id === state.activeTabId)?.temporary);
     defaultStatus.textContent = state.defaultBrowser
       ? "STUPID BROWSER IS YOUR DEFAULT BROWSER"
       : "STUPID BROWSER is not currently your default browser.";

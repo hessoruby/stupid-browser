@@ -132,11 +132,18 @@ async function main() {
       ((await first.invoke("state:get")) as any).bookmarks.length,
       1,
     );
-    await first.app.close();
+    const loggedOut = new Promise<void>(resolve => first.app.process().once("exit", () => resolve()));
+    await first.page.evaluate(() => { void window.pixel.invoke("profiles:logout").catch(() => {}); });
+    let logoutTimer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([loggedOut, new Promise((_, reject) => {
+      logoutTimer = setTimeout(() => reject(new Error("Profile did not close on logout")), 15000);
+    })]).finally(() => clearTimeout(logoutTimer));
+    await first.app.close().catch(() => {});
     apps.splice(apps.indexOf(first.app), 1);
     await second.app.close();
     apps.splice(apps.indexOf(second.app), 1);
     const locked = await launch([`--sb-profile=${firstId}`]);
+    assert.ok(((await locked.invoke("state:get")) as any).profiles.available.some((profile: any) => profile.id === firstId && profile.protected));
     assert.equal(
       ((await locked.invoke("state:get")) as any).profiles.currentId,
       "default",
@@ -150,9 +157,16 @@ async function main() {
     await locked.page
       .getByLabel("Profile password", { exact: true })
       .fill("incorrect-password");
-    await locked.page
-      .getByRole("button", { name: "OPEN PROFILE", exact: true })
-      .click();
+    const authenticating = await locked.page.evaluate(() => {
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>(".profile-form button")];
+      buttons.find(button => button.textContent === "OPEN PROFILE")!.click();
+      return {
+        passwordLocked: document.querySelector<HTMLInputElement>('[aria-label="Profile password"]')!.disabled,
+        deleteLocked: buttons.find(button => button.textContent === "DELETE PROFILE")!.disabled,
+      };
+    });
+    assert.equal(authenticating.passwordLocked, true, "Password input must stay locked during authentication");
+    assert.equal(authenticating.deleteLocked, true, "Deletion must not race profile authentication");
     await locked.page
       .getByText(/Incorrect password/)
       .first()
@@ -161,6 +175,33 @@ async function main() {
       ((await locked.invoke("state:get")) as any).profiles.currentId,
       "default",
     );
+    await locked.page.getByLabel("Profile password", { exact: true }).fill("incorrect-password");
+    await locked.page.getByRole("button", { name: "DELETE PROFILE", exact: true }).click();
+    await locked.page.getByText(/Incorrect password/).first().waitFor();
+    assert.ok(((await locked.invoke("state:get")) as any).profiles.available.some((profile: any) => profile.id === firstId));
+    await locked.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox;
+    });
+    await locked.page.getByLabel("Profile password", { exact: true }).fill("test-password-123");
+    await locked.page.getByRole("button", { name: "DELETE PROFILE", exact: true }).click();
+    await locked.page.getByText("Profile list updated.", { exact: true }).waitFor().catch(async error => {
+      console.error("Profile cancellation state", await locked.page.evaluate(() => ({
+        statuses: [...document.querySelectorAll('[role="status"]')].map(node => node.textContent),
+        buttons: [...document.querySelectorAll('.profile-form button')].map(node => ({ label: node.textContent, disabled: (node as HTMLButtonElement).disabled })),
+        passwordLength: (document.querySelector('[aria-label="Profile password"]') as HTMLInputElement)?.value.length,
+      })));
+      throw error;
+    });
+    assert.ok(((await locked.invoke("state:get")) as any).profiles.available.some((profile: any) => profile.id === firstId));
+    await locked.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = (async () => ({ response: 1, checkboxChecked: false })) as typeof dialog.showMessageBox;
+    });
+    await locked.page.getByLabel("Profile password", { exact: true }).fill("test-password-123");
+    await locked.page.getByRole("button", { name: "DELETE PROFILE", exact: true }).click();
+    await locked.page.getByLabel("Choose profile", { exact: true }).locator(`option[value="${firstId}"]`).waitFor({ state: "detached" });
+    const profiles = ((await locked.invoke("state:get")) as any).profiles.available;
+    assert.ok(!profiles.some((profile: any) => profile.id === firstId));
+    assert.ok(profiles.some((profile: any) => profile.id === secondProfile.id));
     await writeFile(
       "test-results/profiles-results.json",
       JSON.stringify(
@@ -174,7 +215,11 @@ async function main() {
             "Bookmarks isolated",
             "Direct profile launch without a ticket stays outside protected data",
             "Wrong password rejected by UI",
+            "Logout terminates the profile process; the permanent account requires authentication on return",
+            "Opening and deletion cannot race each other's password input",
             "Hashed passwords and one-use tickets covered by unit tests",
+            "Delete requires the profile password and explicit confirmation; cancellation keeps data",
+            "Deleting a profile leaves another profile intact",
           ],
         },
         null,
@@ -182,7 +227,7 @@ async function main() {
       ),
     );
     console.log(
-      "PASS profiles UI, authenticated launch, cookies/storage/bookmarks isolation and password rejection",
+      "PASS profiles UI, authenticated launch, isolation, password rejection and confirmed deletion",
     );
   } finally {
     for (const app of apps) await app.close().catch(() => {});

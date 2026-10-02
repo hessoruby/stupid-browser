@@ -1,0 +1,63 @@
+import { _electron as electron } from "playwright";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { BrowserLock } from "../src/main/profiles/browser-lock.ts";
+const directory = await mkdtemp(join(tmpdir(), "sb-lock-runtime-"));
+await mkdir("test-results/lock", { recursive: true });
+await new BrowserLock(directory).configure("lock-runtime-password");
+const passed = [];
+let app;
+try {
+  app = await electron.launch({ args: [resolve(".")], chromiumSandbox: true, env: { ...process.env, PIXEL_USER_DATA: directory } });
+  const lock = await app.firstWindow();
+  await lock.waitForURL("pixel-app://lock/unlock.html");
+  const field = lock.getByLabel("Browser password", { exact: true });
+  await field.waitFor();
+  assert.equal(await field.getAttribute("type"), "password");
+  const prefs = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences());
+  assert.equal(prefs.sandbox, true); assert.equal(prefs.contextIsolation, true); assert.equal(prefs.nodeIntegration, false);
+  assert.equal(await lock.evaluate(() => typeof window.pixel + ":" + typeof require), "undefined:undefined");
+  const windows = await app.evaluate(({ webContents }) => webContents.getAllWebContents().map(w => w.getURL()));
+  assert.deepEqual(windows, ["pixel-app://lock/unlock.html"]);
+  assert.equal(await lock.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(255, 255, 255)");
+  await field.fill("part-secret");
+  const mask = lock.locator(".mask-value");
+  assert.equal(await mask.textContent(), "***********");
+  assert.ok(await mask.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 36));
+  assert.equal(await lock.evaluate(() => document.body.innerText.includes("part-secret")), false);
+  await lock.screenshot({ path: "test-results/lock/stars.png" });
+  await field.press("Backspace");
+  assert.equal(await mask.textContent(), "**********");
+  await field.fill("");
+  assert.equal(await mask.textContent(), "");
+  await app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; window.show(); window.focus(); });
+  await lock.waitForFunction(() => document.readyState === "complete" && innerWidth > 0);
+  await lock.screenshot({ path: "test-results/lock/startup.png" });
+  passed.push("white startup gate shows large literal stars, handles deletion and opens before browser data or internet tabs");
+  await field.fill("incorrect"); await field.press("Enter");
+  await lock.getByRole("status").filter({ hasText: "2 attempts remaining" }).waitFor({ state: "attached" });
+  assert.equal(await field.inputValue(), "");
+  await field.fill("lock-runtime-password"); await field.press("Enter");
+  const deadline = Date.now() + 15000;
+  let browser;
+  while (!browser && Date.now() < deadline) { browser = app.context().pages().find(p => p.url() === "pixel-app://ui/index.html"); if (!browser) await new Promise(r => setTimeout(r, 40)); }
+  assert.ok(browser); await browser.waitForFunction(() => !!window.pixel);
+  assert.equal(await browser.evaluate(() => typeof unlockBrowser), "undefined");
+  passed.push("correct password unlocks the normal browser and removes the unlock bridge");
+  await app.close();
+  app = await electron.launch({ args: [resolve(".")], chromiumSandbox: true, env: { ...process.env, PIXEL_USER_DATA: directory } });
+  const second = await app.firstWindow(); await second.waitForURL("pixel-app://lock/unlock.html");
+  const input = second.getByLabel("Browser password", { exact: true });
+  const exit = new Promise(resolve => app.process().once("exit", code => resolve(code)));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await input.fill("incorrect"); await input.press("Enter").catch(() => {});
+    if (attempt < 2) await second.getByRole("status").filter({ hasText: `${2 - attempt} attempts remaining` }).waitFor({ state: "attached" });
+  }
+  let timer;
+  await Promise.race([exit, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Browser did not terminate after three attempts")), 15000); })]).finally(() => clearTimeout(timer));
+  passed.push("three incorrect passwords terminate the browser; restarting shows the gate again");
+  await writeFile("test-results/lock/runtime.json", JSON.stringify({ passed }, null, 2));
+  console.log(passed.map(p => "PASS " + p).join("\n"));
+} finally { if (app) await app.close().catch(() => {}); await rm(directory, { recursive: true, force: true }); }

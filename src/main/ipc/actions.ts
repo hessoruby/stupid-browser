@@ -484,6 +484,34 @@ export async function execute(
         data(action).password,
       );
       return;
+    case "profiles:delete": {
+      const { id, password } = data(action);
+      if (id === owner.app.profiles.currentId) throw new Error("Close this profile before deleting it.");
+      await owner.app.profiles.registry.authenticate(id, password);
+      const profile = owner.app.profiles.registry.list().find(profile => profile.id === id);
+      if (!profile || id === "default") throw new Error("This profile cannot be deleted here.");
+      const confirmation = await dialog.showMessageBox(owner.window, {
+        type: "warning", title: "Delete profile", message: `Delete ${profile.username} and its saved browser data?`,
+        buttons: ["CANCEL", "DELETE PROFILE"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      if (confirmation.response === 1) await owner.app.profiles.registry.remove(id, password);
+      owner.app.broadcast();
+      return;
+    }
+    case "blocker:configure":
+      await owner.app.blocker.configure(tab?.session || owner.session, data(action));
+      return;
+    case "blocker:site":
+      if (!tab || !isWebURL(tab.state.url) || tab.state.error || tab.state.sleeping) throw new Error("Open a website before changing its blocker exception.");
+      owner.app.blocker.setSite(tab.session, tab.state.url, data(action).disabled);
+      tab.contents.reload();
+      return;
+    case "blocker:remove-exception":
+      owner.app.blocker.removeException(tab?.session || owner.session, data(action).hostname);
+      return;
+    case "blocker:update":
+      await owner.app.blocker.update();
+      return;
     case "profiles:logout":
       app.quit();
       return;

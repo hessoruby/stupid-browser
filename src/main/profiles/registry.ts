@@ -6,6 +6,9 @@ import {
   closeSync,
   statSync,
   readdirSync,
+  rmSync,
+  readlinkSync,
+  renameSync,
 } from "node:fs";
 import { join } from "node:path";
 import { randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
@@ -90,6 +93,24 @@ export class ProfileRegistry {
         if (!this.warnings.length) this.warnings.push("Profile registry is damaged. Protected profiles stay locked; restore the registry from a backup.");
       }
     }
+    const lock = join(this.root, "profiles.lock");
+    let canRecover = !existsSync(lock);
+    if (!canRecover) {
+      try {
+        const owner = readJSON(lock, 1024) as { pid?: unknown };
+        if (typeof owner.pid === "number" && Number.isInteger(owner.pid) && owner.pid > 0) {
+          try { process.kill(owner.pid, 0); }
+          catch (error) { canRecover = (error as NodeJS.ErrnoException).code === "ESRCH"; }
+        }
+      } catch { canRecover = existsSync(lock) && Date.now() - statSync(lock).mtimeMs > 30000; }
+    }
+    for (const record of canRecover ? this.records : []) {
+      const directory = join(this.root, "profiles", record.id);
+      if (!existsSync(directory) && existsSync(directory + ".deleting")) {
+        try { renameSync(directory + ".deleting", directory); }
+        catch { throw new Error("Interrupted profile deletion could not be recovered."); }
+      }
+    }
   }
   list(): ProfileSummary[] {
     return [
@@ -125,22 +146,7 @@ export class ProfileRegistry {
       const salt = randomBytes(16).toString("hex");
       const hash = (await key(password, salt)).toString("hex");
       const lock = join(this.root, "profiles.lock");
-      if (existsSync(lock)) {
-        try {
-          const owner = readJSON(lock, 1024) as {pid?: unknown};
-          if (typeof owner.pid === "number" && Number.isInteger(owner.pid) && owner.pid > 0) {
-            try { process.kill(owner.pid, 0); }
-            catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") unlinkSync(lock); }
-          }
-        } catch { if (Date.now() - statSync(lock).mtimeMs > 30000) unlinkSync(lock); }
-      }
-      let fd: number;
-      try {
-        fd = openSync(lock, "wx", 0o600);
-        writeFileSync(fd, JSON.stringify({pid:process.pid}));
-      } catch {
-        throw new Error("Profile registry is busy. Try again shortly.");
-      }
+      const fd = this.acquireLock(lock);
       try {
         this.refresh();
         if (this.damaged) throw new Error("Recover the damaged profile registry first.");
@@ -194,6 +200,62 @@ export class ProfileRegistry {
       this.attempts.delete(id);
     } finally {
       this.pending--;
+    }
+  }
+  async remove(id: string, password: string): Promise<void> {
+    if (id === "default") throw new Error("The existing-data profile cannot be deleted here.");
+    await this.authenticate(id, password);
+    const directory = this.directory(id);
+    try {
+      const singleton = readlinkSync(join(directory, "SingletonLock"));
+      const pid = Number(singleton.split("-").at(-1));
+      if (Number.isInteger(pid) && pid > 0) {
+        let running = true;
+        try { process.kill(pid, 0); } catch (error) { running = (error as NodeJS.ErrnoException).code !== "ESRCH"; }
+        if (running) throw new Error("Close this profile before deleting it.");
+      }
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT" && (error as NodeJS.ErrnoException).code !== "EINVAL") throw error; }
+    const lock = join(this.root, "profiles.lock");
+    const fd = this.acquireLock(lock);
+    try {
+      this.refresh();
+      if (this.damaged || !this.records.some(record => record.id === id)) throw new Error("Profile is unavailable.");
+      const remaining = this.records.filter(record => record.id !== id);
+      const staged = directory + ".deleting";
+      if (existsSync(staged)) throw new Error("Profile deletion needs recovery before it can continue.");
+      renameSync(directory, staged);
+      try { writeJSON(join(this.root, "profiles.json"), remaining); }
+      catch (error) { renameSync(staged, directory); throw error; }
+      this.records = remaining;
+      try { rmSync(staged, { recursive: true, force: true }); }
+      catch { throw new Error("Profile was removed, but some files could not be erased. Check filesystem permissions."); }
+      const tickets = join(this.root, "profile-tickets");
+      if (existsSync(tickets)) for (const name of readdirSync(tickets).filter(name => /^[0-9a-f]{64}\.json$/.test(name))) {
+        try {
+          const ticket = readJSON(join(tickets, name), 1024) as { id?: unknown };
+          if (ticket.id === id) unlinkSync(join(tickets, name));
+        } catch { quarantine(join(tickets, name)); }
+      }
+    } finally { closeSync(fd); unlinkSync(lock); }
+  }
+  private acquireLock(lock: string): number {
+    if (existsSync(lock)) {
+      try {
+        const owner = readJSON(lock, 1024) as { pid?: unknown };
+        if (typeof owner.pid === "number" && Number.isInteger(owner.pid) && owner.pid > 0) {
+          try { process.kill(owner.pid, 0); }
+          catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") unlinkSync(lock); }
+        }
+      } catch { if (existsSync(lock) && Date.now() - statSync(lock).mtimeMs > 30000) unlinkSync(lock); }
+    }
+    let fd: number | undefined;
+    try {
+      fd = openSync(lock, "wx", 0o600);
+      writeFileSync(fd, JSON.stringify({ pid: process.pid }));
+      return fd;
+    } catch {
+      if (fd !== undefined) { closeSync(fd); unlinkSync(lock); }
+      throw new Error("Profile registry is busy. Try again shortly.");
     }
   }
   ticket(id: string): string {

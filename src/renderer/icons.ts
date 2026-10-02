@@ -1,4 +1,6 @@
 const paths = {
+  shield: "M1 1H15V9H13V11H11V13H9V15H7V13H5V11H3V9H1ZM4 6H6V8H8V10H10V8H12V4H10V6H8V8H6V6Z",
+  "shield-off": "M1 1H15V9H13V11H11V13H9V15H7V13H5V11H3V9H1ZM3 3V8H5V10H7V12H9V10H11V8H13V3Z",
   flame: "M8 1H10V5H12V7H14V12H12V14H4V12H2V8H4V5H6V8H8ZM6 9V12H10V9H8V7H6Z",
   sleep:
     "M3 2H8V4H6V9H8V11H13V13H11V15H5V13H3V11H1V5H3ZM10 1H15V3H13V5H15V7H10V5H12V3H10Z",
@@ -55,6 +57,7 @@ export function icon(name: IconName, className = ""): SVGSVGElement {
   svg.setAttribute("focusable", "false");
   const path = document.createElementNS(svg.namespaceURI, "path");
   path.setAttribute("d", paths[name]);
+  if (name === "shield" || name === "shield-off") path.setAttribute("fill-rule", "evenodd");
   svg.append(path);
   return svg;
 }

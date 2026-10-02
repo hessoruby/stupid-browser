@@ -4,6 +4,7 @@ import { el, button, input, highlight, check, select } from "./dom";
 import { icon, logo, type IconName } from "./icons";
 import { ScreenRecorder } from "./recording";
 import { send, navigate } from "./bridge";
+import { BlockerPanel } from "./components/blocker";
 export function iconButton(
   name: IconName,
   label: string,
@@ -26,6 +27,14 @@ export class Chrome {
   private tabSignature = "";
   private activeId = "";
   private menuOpen = false;
+  private blockerOpen = false;
+  private blockerActive?: boolean;
+  private blockerPanel = new BlockerPanel(() => { this.blockerOpen = false; this.renderPanels(); });
+  private blockerButton = iconButton("shield", "Ad and tracker blocker", () => {
+    this.blockerOpen = !this.blockerOpen;
+    this.menuOpen = false;
+    this.renderPanels();
+  });
   private suggestionIndex = -1;
   private suggestionURLs: string[] = [];
   private suggestionPanel = el("div", "panel suggestions");
@@ -142,6 +151,7 @@ export class Chrome {
         iconButton("home", "Home", () => send("home"), "home-button"),
       ),
       form,
+      this.blockerButton,
       iconButton("profile", "Profiles", () => navigate("pixel://profiles")),
       this.recordButton,
       iconButton("video", "Download Video", () => send("video:inspect")),
@@ -149,6 +159,7 @@ export class Chrome {
         navigate("pixel://downloads"),
       ),
       iconButton("menu", "Browser menu", () => {
+        this.blockerOpen = false;
         this.menuOpen = !this.menuOpen;
         this.renderPanels();
       }),
@@ -175,14 +186,27 @@ export class Chrome {
     );
     this.element.append(title, row, toolbar, this.panels);
     document.addEventListener("click", (event) => {
-      if (this.menuOpen && !this.element.contains(event.target as Node)) {
+      if ((this.menuOpen || this.blockerOpen) && !this.element.contains(event.target as Node)) {
         this.menuOpen = false;
+        this.blockerOpen = false;
         this.renderPanels();
+      }
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && this.blockerOpen) {
+        this.blockerOpen = false; this.renderPanels(); this.blockerButton.focus();
       }
     });
   }
   update(state: BrowserState): void {
     this.current = state;
+    this.blockerPanel.update(state.blocker);
+    if (this.blockerActive !== state.blocker.active) {
+      this.blockerActive = state.blocker.active;
+      this.blockerButton.replaceChildren(icon(state.blocker.active ? "shield" : "shield-off"));
+    }
+    this.blockerButton.title = "Ad blocker / " + (state.blocker.active ? `${state.blocker.total} requests blocked` : state.blocker.mode === "off" ? "OFF" : state.blocker.siteDisabled ? "Disabled for this site" : "Available on websites");
+    this.blockerButton.setAttribute("aria-expanded", String(this.blockerOpen));
     const recording = state.recording.phase === "recording";
     this.recordButton.classList.toggle("recording", recording);
     this.recordButton.setAttribute("aria-pressed", String(recording));
@@ -429,6 +453,10 @@ export class Chrome {
   private renderPanels(): void {
     const state = this.current;
     if (!state) return;
+    if (this.blockerOpen) {
+      this.blockerPanel.update(state.blocker);
+      if (!this.blockerPanel.element.isConnected) this.panels.append(this.blockerPanel.element);
+    } else this.blockerPanel.element.remove();
     if (this.menuOpen) {
       this.renderMenu();
       if (!this.menuPanel.isConnected) this.panels.append(this.menuPanel);

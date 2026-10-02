@@ -8,7 +8,8 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { getCurrentFuseWire } = require("@electron/fuses");
 const { listPackage } = require("@electron/asar");
-const binary = resolve("release/linux-unpacked/stupid-browser");
+const production = resolve(process.env.PIXEL_PRODUCTION_DIRECTORY || "release/linux-unpacked");
+const binary = join(production, "stupid-browser");
 const root = await mkdtemp(join(tmpdir(), "sb-production-"));
 const reports = [], children = [], diagnostics = [];
 let server;
@@ -31,7 +32,7 @@ try {
   const wire = await getCurrentFuseWire(binary);
   for (const key of [0, 2, 3, 7]) assert.equal(wire[key], 48);
   assert.equal(wire[5], 49);
-  const files = listPackage(resolve("release/linux-unpacked/resources/app.asar"));
+  const files = listPackage(join(production, "resources/app.asar"));
   assert.ok(files.every(file => /^\/(?:dist|assets)(?:\/|$)/.test(file) || file === "/package.json"));
   assert.ok(!files.some(file => /\.map$|\.log$|\.env$|\.git|test-results|browser\/history/.test(file)));
   await writeFile(join(root, "injected.cjs"), `require('node:fs').writeFileSync(${JSON.stringify(join(root, "injected"))},'unsafe');`);
@@ -47,6 +48,8 @@ try {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const origin = "http://127.0.0.1:" + server.address().port;
+  await mkdir(join(root, "profile/browser"), { recursive: true });
+  await writeFile(join(root, "profile/browser/blocker.json"), JSON.stringify({ mode: "strict", easyList: true, easyPrivacy: true, exceptions: [] }));
   const main = launch([origin + "/first"], { ELECTRON_RUN_AS_NODE: "1", NODE_OPTIONS: "--require=" + join(root, "injected.cjs") });
   await wait(() => reports.find(report => report.path === "/first"));
   const second = launch([origin + "/second", "file:///etc/passwd", "javascript:alert(1)", "pixel-app://ui/index.html"]);
@@ -67,7 +70,7 @@ try {
   }
   await mkdir("test-results/security", { recursive: true });
   await writeFile("test-results/security/production-results.json", JSON.stringify({ wire, files, reports, checks: ["production fuses", "package allowlist", "normal executable launch", "Node environment injection ignored", "website sandbox", "cookies/localStorage/IndexedDB", "single-instance URL forwarding", "dangerous launch flags rejected"], diagnostics }, null, 2));
-  console.log("PASS production fuses, package contents and 8 packaged runtime checks");
+  console.log("PASS production fuses, package contents, strict filter worker and 8 packaged runtime checks");
 } catch (error) {
   console.error(diagnostics.join(""));
   throw error;

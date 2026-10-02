@@ -24,6 +24,7 @@ export function profilesPage(initial: BrowserState): Page {
   password.setAttribute("aria-label", "Profile password");
   const loginStatus = el("p", "hint");
   loginStatus.setAttribute("role", "status");
+  let busy = false;
   const open = el("button", "primary", "OPEN PROFILE");
   open.type = "submit";
   const login = el(
@@ -44,7 +45,8 @@ export function profilesPage(initial: BrowserState): Page {
   applyPasswordVisibility();
   login.addEventListener("submit", async (event) => {
     event.preventDefault();
-    open.disabled = true;
+    if (busy) return;
+    setBusy(true);
     loginStatus.textContent = "Opening…";
     try {
       await invoke("profiles:open", {
@@ -57,9 +59,29 @@ export function profilesPage(initial: BrowserState): Page {
       loginStatus.textContent = String(error);
       password.value = "";
     } finally {
-      open.disabled = false;
+      setBusy(false);
     }
   });
+  const remove = button("DELETE PROFILE", async () => {
+    if (busy) return;
+    if (!password.value) { loginStatus.textContent = "Enter this profile's password to delete it."; password.focus(); return; }
+    setBusy(true);
+    try {
+      await invoke("profiles:delete", { id: available.value, password: password.value });
+      password.value = "";
+      loginStatus.textContent = "Profile list updated.";
+    } catch (error) { loginStatus.textContent = String(error); password.value = ""; }
+    finally { setBusy(false); }
+  });
+  const updateDelete = () => { remove.disabled = busy || available.value === "default" || available.value === initial.profiles.currentId; };
+  const setBusy = (value: boolean) => {
+    busy = value;
+    open.disabled = available.disabled = password.disabled = value;
+    updateDelete();
+  };
+  available.addEventListener("change", updateDelete);
+  updateDelete();
+  login.append(remove);
   const username = input("Unique username");
   username.autocomplete = "username";
   username.required = true;
@@ -148,7 +170,9 @@ export function profilesPage(initial: BrowserState): Page {
       }),
     );
     available.value = selected;
+    if (!state.profiles.available.some(profile => profile.id === selected)) available.value = state.profiles.currentId;
     applyPasswordVisibility();
+    updateDelete();
   };
   send("profiles:refresh");
   return { element, update };

@@ -1,0 +1,16 @@
+Filtering engine: @ghostery/adblocker 2.18.2, Copyright Ghostery GmbH, MPL-2.0.
+Unmodified engine source is available at https://github.com/ghostery/adblocker/tree/c4c20aa63e3a72113f66777cf35a3f58877a36ee/packages/adblocker and through the npm package.
+The MPL-2.0 license is included in this directory. The surrounding Stupid Browser integration remains MIT licensed.
+
+EasyList and EasyPrivacy: Copyright The EasyList authors (https://easylist.to/).
+These snapshots are redistributed under Creative Commons Attribution-ShareAlike 3.0 Unported.
+License: https://creativecommons.org/licenses/by-sa/3.0/legalcode
+Original filter sources:
+https://easylist.to/easylist/easylist.txt
+https://easylist.to/easylist/easyprivacy.txt
+https://secure.fanboy.co.nz/fanboy-annoyance.txt
+Fanboy's Annoyance List: Copyright the EasyList/Fanboy contributors, Creative Commons Attribution 3.0 Unported, https://creativecommons.org/licenses/by/3.0/legalcode.
+The snapshots retain their original attribution, version and license headers. default.json is a compiled adaptation of EasyList and EasyPrivacy under the CC BY-SA 3.0 terms.
+Unsupported scriptlets, HTML rewriting, resource redirects and unsafe cosmetic syntax are omitted from compiled rules.
+
+Public suffix parsing: tldts 7.4.9, MIT, https://github.com/remusao/tldts.

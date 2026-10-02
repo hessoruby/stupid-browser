@@ -1157,3 +1157,28 @@ mark {
 .tab.temporary {
   border-bottom: 2px dashed currentColor;
 }
+.blocker-panel {
+  width: min(360px, 100%);
+  margin-left: auto;
+  display: grid;
+  gap: 8px;
+}
+.blocker-heading, .blocker-counts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+}
+.blocker-counts span:nth-child(even) { text-align: right; }
+.blocker-site { overflow-wrap: anywhere; }
+.blocker-panel label { margin: 0; }
+.blocker-settings { margin: 20px 0; }
+.blocker-settings .list-row { flex-wrap: wrap; }
+@media (max-width: 380px) {
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .toolbar .navigation { flex-shrink: 0; }
+  .toolbar .address-wrap { flex-basis: calc(100% - 94px); }
+}

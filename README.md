@@ -124,6 +124,8 @@ External URLs open a tab in an existing normal window. If only private windows e
 
 ## Features
 
+- Native ad/tracker blocking with EasyList and EasyPrivacy, BALANCED/STRICT/OFF modes, a toolbar shield, per-site exceptions and cached filter updates. Private/temp exceptions remain temporary. Details and measured overhead: [blocker documentation](docs/BLOCKER.md).
+- Permanent named profiles with password-checked deletion. A locally configured startup lock opens a white masked password screen and exits after three failed attempts. The passcode hash lives only in local user data; it is never distributed with the application. Profile files are not encrypted at rest.
 - Separate sandboxed Chromium web contents per tab; multiple normal/private windows.
 - Back, forward, reload, hard reload, stop, home and URL/search navigation.
 - Tabs: close, duplicate, pin, mute, reopen, reorder with drag/drop or tab context menu, middle-click close and background links.
@@ -205,7 +207,9 @@ The helper works independently of your browser login and does not automatically 
 
 ## Profiles
 
-Click the profile icon or open `pixel://profiles`. Create a unique username (3–32 letters, numbers, dots, underscores or dashes) and password (at least six characters). A profile opens in its own process with separate cookies, localStorage, history, bookmarks, settings and session restore. Passwords are stored as salted scrypt hashes. Protected profiles require authentication to launch; closing their windows logs out of that process. The legacy Default profile retains existing data and has no password.
+Click the profile icon or open `pixel://profiles`. Create a unique username (3–32 letters, numbers, dots, underscores or dashes) and password (at least six characters). A profile opens in its own process with separate cookies, localStorage, history, bookmarks, settings and session restore. Passwords are stored as salted scrypt hashes. Accounts remain after logout and require their password when reopened. DELETE PROFILE requires that account's password and confirmation; the running profile must be closed first. The legacy Default profile retains existing data and cannot be deleted through this page.
+
+When a startup passcode is locally configured, opening the application shows only a white screen and centered blinking cursor. Typing displays large literal `*` characters. Press Enter to unlock. Three incorrect attempts terminate the application. The passcode is stored only as a salted hash in local user data and is not supplied with a clone or packaged release. Named-profile passwords are separate from this startup gate.
 
 Passwords control browser access; files are not encrypted against someone with access to your Linux account. Profiles are local accounts, without cloud synchronization or password recovery.
 

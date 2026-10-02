@@ -16,6 +16,7 @@ import { validateAction } from "../shared/validation";
 import { isDefaultBrowser } from "./system/linux";
 import type { SavedWindow } from "../shared/types";
 import { internalPage, isWebURL, websiteRequestAllowed } from "../shared/urls";
+import { BlockerManager } from "./blocker/manager";
 export class PixelApplication {
   readonly store: Store;
   readonly downloads: DownloadManager;
@@ -26,6 +27,7 @@ export class PixelApplication {
   private readonly isolatedFavicons = new WeakMap<Electron.Session, FaviconCache>();
   readonly uploads = new Map<number, Set<number>>();
   readonly permissions: PermissionManager;
+  readonly blocker: BlockerManager;
   readonly uiSession: Electron.Session;
   readonly normalSession: Electron.Session;
   readonly version = app.getVersion();
@@ -45,6 +47,7 @@ export class PixelApplication {
     );
     this.uiSession = session.fromPartition("pixel-ui");
     this.normalSession = session.fromPartition("persist:pixel-web");
+    this.blocker = new BlockerManager(this.store, this.normalSession, join(app.getPath("userData"), "browser"), root, () => this.broadcast(false));
     const ua = this.normalSession
       .getUserAgent()
       .replace(/\sElectron\/\S+/, "")
@@ -130,6 +133,7 @@ export class PixelApplication {
     temporary = false,
     visibleInPrivate = privateMode,
   ): void {
+    this.blocker.attachSession(ses);
     this.downloads.attach(ses, privateMode, temporary, visibleInPrivate);
     this.permissions.attach(ses, privateMode);
     ses.setUserAgent(this.normalSession.getUserAgent());
@@ -140,11 +144,15 @@ export class PixelApplication {
         pending.add(details.id);
         this.uploads.set(details.webContentsId, pending);
       }
-      const tools = details.webContentsId !== undefined && this.windows.some(window =>
-        window.window.webContents.devToolsWebContents?.id === details.webContentsId ||
-        window.tabs.some(tab => !tab.contents.isDestroyed() && tab.contents.devToolsWebContents?.id === details.webContentsId));
-      const frontend = details.webContentsId !== undefined && webContents.fromId(details.webContentsId)?.getType() === "remote" && new URL(details.url).protocol === "devtools:";
-      callback({ cancel: !websiteRequestAllowed(details.url) && !tools && !frontend });
+      let allowed = websiteRequestAllowed(details.url);
+      if (!allowed) {
+        const tools = details.webContentsId !== undefined && this.windows.some(window =>
+          !window.window.isDestroyed() && (window.window.webContents.devToolsWebContents?.id === details.webContentsId ||
+          window.tabs.some(tab => !tab.contents.isDestroyed() && tab.contents.devToolsWebContents?.id === details.webContentsId)));
+        const frontend = details.webContentsId !== undefined && webContents.fromId(details.webContentsId)?.getType() === "remote" && new URL(details.url).protocol === "devtools:";
+        allowed = !!tools || frontend;
+      }
+      callback({ cancel: !allowed || this.blocker.block(ses, details) });
     });
     const completed = (
       details:
@@ -171,6 +179,7 @@ export class PixelApplication {
     return ses;
   }
   async disposeTempSession(ses: Electron.Session): Promise<void> {
+    this.blocker.forgetSession(ses);
     this.isolatedFavicons.get(ses)?.close();
     this.isolatedFavicons.delete(ses);
     this.permissions.forgetPrivate(ses);
@@ -218,8 +227,8 @@ export class PixelApplication {
     for (const warning of this.store.warnings) window.notify(warning);
     return window;
   }
-  broadcast(): void {
-    this.windows.forEach((w) => w.changed());
+  broadcast(persist = true): void {
+    this.windows.forEach((w) => w.changed(persist));
   }
   saveSession(): void {
     if (this.quitting) return;
@@ -245,6 +254,7 @@ export class PixelApplication {
       this.downloads.forgetPrivate();
       this.permissions.forgetPrivate(this.privateSession);
       const ses = this.privateSession;
+      this.blocker.forgetSession(ses);
       this.isolatedFavicons.get(ses)?.close();
       this.isolatedFavicons.delete(ses);
       this.privateSession = undefined;
@@ -267,6 +277,7 @@ export class PixelApplication {
     } else this.createWindow(false, urls);
   }
   flush(): void {
+    this.blocker.close();
     this.siteVideo.shutdown();
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.captureSession();

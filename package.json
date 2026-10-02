@@ -23,7 +23,12 @@
     "test:tabs": "node scripts/tabs-shortcuts-smoke.mjs",
     "test:profiles": "node --import tsx scripts/profiles-smoke.ts",
     "test:recording": "node scripts/recording-smoke.mjs",
-    "test:security": "node scripts/security-smoke.mjs"
+    "test:security": "node scripts/security-smoke.mjs",
+    "test:blocker": "node scripts/blocker-smoke.mjs",
+    "test:lock": "node --import tsx scripts/lock-smoke.mjs",
+    "test:layout": "node scripts/layout-smoke.mjs",
+    "test:video-progress": "node scripts/video-progress-smoke.mjs",
+    "bench:blocker": "node --import tsx scripts/blocker-benchmark.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -45,7 +50,8 @@
     "files": [
       "dist/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "asar": true,
     "electronFuses": {
@@ -101,5 +107,9 @@
       }
     ]
   },
-  "desktopName": "stupid-browser.desktop"
+  "desktopName": "stupid-browser.desktop",
+  "dependencies": {
+    "@ghostery/adblocker": "2.18.2",
+    "tldts": "7.4.9"
+  }
 }

@@ -287,9 +287,9 @@ export class PixelWindow {
         });
     }
   }
-  changed(): void {
+  changed(persist = true): void {
     if (this.disposing || this.window.isDestroyed()) return;
-    this.app.saveSession();
+    if (persist) this.app.saveSession();
     if (this.emitTimer) return;
     this.emitTimer = setTimeout(() => {
       this.emitTimer = undefined;
@@ -324,6 +324,7 @@ export class PixelWindow {
       profiles: this.app.profiles.state(),
       videoTools: this.app.siteVideo.tools,
       favicons: this.app.favicons.snapshot(this.app.store.shortcuts),
+      blocker: this.app.blocker.state(this.active?.session || this.session, this.active?.contents.id, this.active?.state.url || ""),
     };
   }
   notify(message: string): void {

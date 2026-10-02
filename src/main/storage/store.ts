@@ -11,7 +11,9 @@ import type {
   SavedTab,
   SavedWindow,
   Settings,
+  BlockerPreferences,
 } from "../../shared/types";
+import { defaultBlockerPreferences, validatePreferences } from "../blocker/policy";
 import { isWebURL, resolveInput } from "../../shared/urls";
 import { validateAction } from "../../shared/validation";
 import { readJSON, writeJSON, privateDirectory, quarantine, removeRecoveryFiles } from "./files";
@@ -27,7 +29,9 @@ export type StoreKey =
   | "closedTabs"
   | "windows"
   | "zoom";
+export type BlockerStoreKey = "blocker";
 export class Store {
+  blocker: BlockerPreferences = { ...defaultBlockerPreferences, exceptions: [] };
   settings: Settings;
   bookmarks: Bookmark[] = [];
   folders: BookmarkFolder[] = [];
@@ -42,7 +46,7 @@ export class Store {
   windows: SavedWindow[] = [];
   zoom: Record<string, number> = {};
   warnings: string[] = [];
-  private dirty = new Set<StoreKey>();
+  private dirty = new Set<StoreKey | BlockerStoreKey>();
   private timer?: NodeJS.Timeout;
   constructor(
     private directory: string,
@@ -65,7 +69,8 @@ export class Store {
       tabSleep: true,
       sleepMinutes: 30,
     };
-    const keys: StoreKey[] = [
+    const keys: (StoreKey | BlockerStoreKey)[] = [
+      "blocker",
       "settings",
       "bookmarks",
       "folders",
@@ -81,7 +86,8 @@ export class Store {
       const path = join(directory, key + ".json");
       if (!existsSync(path) && !existsSync(path + ".bak")) continue;
       const load = (v: unknown): boolean => {
-        if (key === "settings") this.updateSettings(v as Partial<Settings>);
+        if (key === "blocker") this.blocker = validatePreferences(v);
+        else if (key === "settings") this.updateSettings(v as Partial<Settings>);
         else if (key === "zoom") {
           if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("Invalid zoom");
           this.zoom = Object.fromEntries(Object.entries(v).filter(([k, z]) =>
@@ -149,7 +155,7 @@ export class Store {
           : d,
       );
   }
-  changed(...keys: StoreKey[]): void {
+  changed(...keys: (StoreKey | BlockerStoreKey)[]): void {
     keys.forEach((k) => this.dirty.add(k));
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), 250);
