@@ -6,7 +6,13 @@ The original internal `pixel://` URLs remain supported. The application is calle
 
 ## Screenshots
 
-Release screenshots can be added here. Browser tests save local screenshots under `test-results/screenshots/`, which is excluded from Git.
+The screenshots below are captured from the running Linux build.
+
+![STUPID BROWSER new tab](docs/screenshots/new-tab.png)
+
+![Current-tab recording](docs/screenshots/recording.png)
+
+![Downloads and completed video](docs/screenshots/downloads.png)
 
 ## Requirements
 
