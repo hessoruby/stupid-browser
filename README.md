@@ -251,12 +251,17 @@ Settings → Appearance → Beveled corners toggles angled corner cuts. Every ne
 npm run test:profiles
 npm run test:recording
 npm run test:tabs
+npm run test:viewport
+npm run test:focus
+npm run test:stress
 node scripts/favicons-smoke.mjs
 npm run test:video -- --youtube
 node scripts/youtube-browser-smoke.mjs
 ```
 
 Verification output stays in `test-results/`. Recording automation captures a local fixture in its own tab and checks saved dimensions, pixel colors and complete video decoding.
+
+The viewport suite checks background-page initialization, native popup adoption, Temp conversion and sleep/wake. The native focus check uses a dedicated Linux X11 display, Python 3 and system libX11/libXtst to verify actual keyboard delivery without Playwright or CDP. The bounded stress suite repeats tab creation, replacement, crash recovery and cleanup with disposable profiles. Run graphical suites sequentially; these checks do not establish long-duration or cross-platform reliability.
 
 ## Native benchmarks
 

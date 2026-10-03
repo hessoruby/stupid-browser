@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, shell } from "electron";
+import { BrowserWindow, dialog, shell, webContents } from "electron";
 import { join } from "node:path";
 import { Tab } from "../tabs/tab";
 import { shortcut } from "../keyboard";
@@ -134,6 +134,21 @@ export class PixelWindow {
   get active(): Tab | undefined {
     return this.tabs.find((t) => t.state.id === this.activeId);
   }
+  private ownsFocus(contents?: Electron.WebContents | null): contents is Electron.WebContents {
+    return !!contents && !this.disposing && !this.window.isDestroyed() &&
+      this.window.isFocused() && !contents.isDestroyed() &&
+      (contents === this.window.webContents || this.tabs.some(tab =>
+        tab.state.id === this.activeId && !tab.state.sleeping && tab.contents === contents &&
+        this.window.contentView.children.includes(tab.view) && tab.view.getVisible()));
+  }
+  captureFocus(): Electron.WebContents | undefined {
+    if (this.disposing || this.window.isDestroyed() || !this.window.isFocused()) return;
+    const focused = webContents.getFocusedWebContents();
+    return this.ownsFocus(focused) ? focused : undefined;
+  }
+  restoreFocus(contents?: Electron.WebContents): void {
+    if (this.ownsFocus(contents)) contents.focus();
+  }
   newTab(
     url = "pixel://newtab",
     background = false,
@@ -144,17 +159,22 @@ export class PixelWindow {
   ): Tab {
     if (this.disposing || this.window.isDestroyed() || this.tabs.length >= 200) throw new Error("This window cannot open more tabs.");
     if (!guestURLAllowed(url) && !internalPage(url)) throw new Error("Navigation protocol blocked.");
-    const tab = new Tab(this, url, saved, options, temporary);
-    this.tabs.push(tab);
-    this.window.contentView.addChildView(tab.view);
-    tab.view.setVisible(false);
-    if (saved?.pinned)
-      this.tabs.sort((a, b) => Number(b.state.pinned) - Number(a.state.pinned));
-    if (!popup) tab.navigate(url);
-    if (!background || !this.activeId) this.activate(tab.state.id);
-    tab.scheduleSleep();
-    this.changed();
-    return tab;
+    const focused = background && this.activeId ? this.captureFocus() : undefined;
+    try {
+      const tab = new Tab(this, url, saved, options, temporary);
+      this.tabs.push(tab);
+      this.window.contentView.addChildView(tab.view);
+      if (saved?.pinned)
+        this.tabs.sort((a, b) => Number(b.state.pinned) - Number(a.state.pinned));
+      this.layout();
+      if (!popup) tab.navigate(url);
+      if (!background || !this.activeId) this.activate(tab.state.id);
+      tab.scheduleSleep();
+      this.changed();
+      return tab;
+    } finally {
+      this.restoreFocus(focused);
+    }
   }
   activate(id: string): void {
     if (!this.tabs.some((t) => t.state.id === id)) return;
@@ -215,23 +235,28 @@ export class PixelWindow {
       this.notify("Stop recording before changing this tab's session.");
       return;
     }
-    const replacement = new Tab(
-      this,
-      old.state.url,
-      old.state,
-      undefined,
-      true,
-    );
-    replacement.state.id = old.state.id;
-    replacement.state.neverSleep = old.state.neverSleep;
-    this.tabs[index] = replacement;
-    old.destroy();
-    this.window.contentView.addChildView(replacement.view);
-    replacement.view.setVisible(false);
-    replacement.navigate(old.state.url);
-    if (this.activeId === id) this.activate(id);
-    replacement.scheduleSleep();
-    this.changed();
+    const focused = this.activeId !== id ? this.captureFocus() : undefined;
+    try {
+      const replacement = new Tab(
+        this,
+        old.state.url,
+        old.state,
+        undefined,
+        true,
+      );
+      replacement.state.id = old.state.id;
+      replacement.state.neverSleep = old.state.neverSleep;
+      this.tabs[index] = replacement;
+      old.destroy();
+      this.window.contentView.addChildView(replacement.view);
+      this.layout();
+      replacement.navigate(old.state.url);
+      if (this.activeId === id) this.activate(id);
+      replacement.scheduleSleep();
+      this.changed();
+    } finally {
+      this.restoreFocus(focused);
+    }
   }
   reopen(): void {
     const list = this.privateMode ? this.closedTabs : this.app.store.closedTabs;
@@ -270,6 +295,12 @@ export class PixelWindow {
     const top = this.window.isFullScreen()
       ? this.top
       : Math.min(this.top, height - 80);
+    const bounds = {
+      x: 0,
+      y: Math.max(0, Math.round(top)),
+      width,
+      height: Math.max(1, height - Math.round(top)),
+    };
     for (const tab of this.tabs) {
       if (tab.state.sleeping || tab.contents.isDestroyed()) continue;
       const show =
@@ -277,14 +308,10 @@ export class PixelWindow {
         !internalPage(tab.state.url) &&
         !tab.state.error &&
         !tab.contents.isDestroyed();
+      const current = tab.view.getBounds();
+      if (current.x !== bounds.x || current.y !== bounds.y || current.width !== bounds.width || current.height !== bounds.height)
+        tab.view.setBounds(bounds);
       tab.view.setVisible(show);
-      if (show)
-        tab.view.setBounds({
-          x: 0,
-          y: Math.max(0, Math.round(top)),
-          width,
-          height: Math.max(1, height - Math.round(top)),
-        });
     }
   }
   changed(persist = true): void {

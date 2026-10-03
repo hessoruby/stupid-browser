@@ -16,7 +16,7 @@ Google describes [Chrome for Testing](https://developer.chrome.com/docs/automati
 - [Second pilot](../benchmarks/phase2-native-pilot-v2-20261003.json): six cases passed; two STUPID five-tab cases timed out because the harness rejected hidden views' zero-sized viewport in load beacons. This was a measurement validation bug, not proof that those pages failed to load.
 - [Third pilot](../benchmarks/phase2-native-pilot-v3-20261003.json): all eight one/five-tab fresh/warm cases passed, including actual renderer namespace/seccomp evidence. One observation per case validates the runner; it does not establish a performance winner.
 
-The harness has regressions for process/PID reuse, detached helper cleanup, protected/incomplete memory, CPU accounting, seeded ordering, malformed beacons, flattened argv and machine metadata. The full current unit suite has 121 passing tests. Product regression and packaged checks are recorded in [BROWSER_AUDIT.md](BROWSER_AUDIT.md).
+The harness has regressions for process/PID reuse, detached helper cleanup, protected/incomplete memory, CPU accounting, seeded ordering, malformed beacons, flattened argv and machine metadata. The Phase 2 tooling checkpoint had 121 passing unit tests. Later product regression and packaged checks are recorded by checkpoint in [BROWSER_AUDIT.md](BROWSER_AUDIT.md).
 
 | Category | Status | Evidence needed |
 |---|---|---|
@@ -79,9 +79,15 @@ CPU summaries have **73 complete measured trials out of 80**, with each cell's c
 
 This specific run shows lower measured STUPID PSS and descendant counts in each case. Visible-fixture readiness favors Chrome for Testing in the fresh one/five-tab cases and STUPID in the other six cases. These observations are not general category wins: versions differ, the display is Xvfb, background pages are not all activated, and initial hidden viewport geometry differs. Power policy was `intel_pstate`/`powersave` with `power` preference and the battery was discharging at both run boundaries. Other user activity and background services were not controlled. RSS includes shared mappings repeatedly; it is not equivalent to PSS or total system memory consumption.
 
-The unexpectedly late visible-ready beacons in several STUPID fresh cases, relative to their completed-load beacons, warrant tracing visibility/layout timing. Retain the measurements rather than dropping slow samples. The zero-sized hidden viewport is also a concrete Phase 3 compatibility follow-up; correcting it requires a new before/after workload, not reinterpreting this baseline as the corrected product.
+The unexpectedly late visible-ready beacons in several STUPID fresh cases, relative to their completed-load beacons, warrant tracing visibility/layout timing. Retain the measurements rather than dropping slow samples. The zero-sized hidden viewport motivated the Phase 3 compatibility correction below; measuring its performance effect requires a new before/after workload, not reinterpreting this baseline as the corrected product.
 
-This establishes a reproducible initial native baseline, not completion of all requested performance measurements. True OS-cold startup, trusted-UI readiness, fully activated many-tab memory, tab switching, Speedometer, GPU/power and authenticated public-site behavior remain unmeasured. The next phase is focused stability/recovery work; broader comparison remains part of the later competitive loop.
+This establishes a reproducible initial native baseline, not completion of all requested performance measurements. True OS-cold startup, trusted-UI readiness, fully activated many-tab memory, tab switching, Speedometer, GPU/power and authenticated public-site behavior remain unmeasured. Broader comparison remains part of the later competitive loop.
+
+## Phase 3 compatibility checkpoint
+
+The historical baseline recorded **320/360 STUPID completed-load page beacons at 0×0**, covering every measured background page; Chrome for Testing recorded **0/360** at 0×0. The narrow Phase 3 correction now sizes newly attached views before initialization and preserves original keyboard focus during background creation/adopted popups. Eight viewport groups and an independent native X11 keyboard check passed; bounded lifecycle and broader regression results are recorded in [BROWSER_AUDIT.md](BROWSER_AUDIT.md#phase-3-geometryfocus-and-bounded-lifecycle-checkpoint-2026-10-03). The main UI and security protections remain unchanged. The rebuilt Linux package passed eight production checks.
+
+These checks establish corrected fixture behavior, not a measured performance improvement. The 80-trial baseline, 40 priming launches, failed pilots, tables and incomplete CPU observations above remain historical evidence from `a6f7874`. No repeated comparison of the corrected product has run, so no corrected startup/memory/CPU values or general performance winner are claimed.
 
 ## Native measurement protocol
 
@@ -91,7 +97,7 @@ Readiness means native spawn to server receipt of a visible, nonzero fixture bea
 
 Fresh means a unique empty temporary profile; warm means another unique profile initialized by one separate one-tab launch and reused once. Fixture HTML uses `no-store`. OS file caches are not flushed; executable hashing also warms files. Neither mode is a true OS-cold launch. The startup passcode is unconfigured in disposable profiles, so human entry time is excluded explicitly.
 
-The initial-open workload does not activate every tab before sampling. STUPID's newly hidden views report 0×0 until activation; Chrome's hidden pages retain a nonzero viewport. Actual sizes/visibility are in raw beacons. Do not turn these samples into a fully visited many-tab memory win. The Xvfb display is also unsuitable for an everyday GPU/battery claim. Other desktop activity and network background services are uncontrolled; power/CPU policies are recorded at run boundaries rather than modified.
+The historical initial-open workload did not activate every tab before sampling. In that baseline, STUPID's newly hidden views reported 0×0 until activation; Chrome's hidden pages retained a nonzero viewport. Actual sizes/visibility are in raw beacons. Do not turn these samples into a fully visited many-tab memory win. The Xvfb display is also unsuitable for an everyday GPU/battery claim. Other desktop activity and network background services were uncontrolled; power/CPU policies were recorded at run boundaries rather than modified.
 
 RSS sums double-count shared mappings; PSS apportions them. The sampler covers the observed root/descendant tree; already detached helpers may be omitted. Process counts therefore do not prove all-browser totals. Non-atomic snapshots, missing protected reads, PID reuse and process churn have explicit completeness flags and nullable totals. CPU is observed lifetime accounting, with lower-bound/complete intervals distinguished; it is not a system-wide trace.
 

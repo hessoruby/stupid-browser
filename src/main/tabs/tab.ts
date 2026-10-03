@@ -73,6 +73,7 @@ export class Tab {
         nodeIntegrationInSubFrames: false,
         contextIsolation: true,
         sandbox: true,
+        focusOnNavigation: false,
         webSecurity: true,
         allowRunningInsecureContent: false,
         webviewTag: false,
@@ -257,6 +258,7 @@ export class Tab {
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true,
+            focusOnNavigation: false,
             preload: undefined,
           },
         },
@@ -501,20 +503,25 @@ export class Tab {
   }
   wake(load = true): void {
     if (this.destroyed || this.owner.disposing || !this.state.sleeping) return;
-    this.state.sleeping = false;
-    this.inactiveSince = Date.now();
-    this.createContents();
-    this.owner.window.contentView.addChildView(this.view);
-    this.view.setVisible(false);
-    this.contents.setAudioMuted(this.state.muted);
-    this.contents.setZoomFactor(this.state.zoom);
-    if (load) {
-      this.skipVisit = true;
-      this.state.loading = !internalPage(this.state.url);
-      if (!internalPage(this.state.url))
-        void this.contents.loadURL(this.state.url).catch(() => {});
+    const focused = this.owner.activeId !== this.state.id ? this.owner.captureFocus() : undefined;
+    try {
+      this.state.sleeping = false;
+      this.inactiveSince = Date.now();
+      this.createContents();
+      this.owner.window.contentView.addChildView(this.view);
+      this.contents.setAudioMuted(this.state.muted);
+      this.contents.setZoomFactor(this.state.zoom);
+      this.owner.layout();
+      if (load) {
+        this.skipVisit = true;
+        this.state.loading = !internalPage(this.state.url);
+        if (!internalPage(this.state.url))
+          void this.contents.loadURL(this.state.url).catch(() => {});
+      }
+      this.owner.changed();
+    } finally {
+      this.owner.restoreFocus(focused);
     }
-    this.owner.changed();
   }
   private releaseContents(): void {
     this.owner.app.blocker.forgetContents(this.contents.id);
