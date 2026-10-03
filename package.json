@@ -54,6 +54,7 @@
       "dist/**/*",
       "assets/**/*",
       "package.json",
+      "LICENSE",
       "!node_modules/**/*"
     ],
     "asar": true,

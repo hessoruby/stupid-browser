@@ -33,7 +33,8 @@ try {
   for (const key of [0, 2, 3, 7]) assert.equal(wire[key], 48);
   assert.equal(wire[5], 49);
   const files = listPackage(join(production, "resources/app.asar"));
-  assert.ok(files.every(file => /^\/(?:dist|assets)(?:\/|$)/.test(file) || file === "/package.json"));
+  assert.ok(files.every(file => /^\/(?:dist|assets)(?:\/|$)/.test(file) || ["/package.json", "/LICENSE"].includes(file)));
+  assert.ok(files.includes("/LICENSE"));
   assert.ok(!files.some(file => /\.map$|\.log$|\.env$|\.git|test-results|browser\/history/.test(file)));
   await writeFile(join(root, "injected.cjs"), `require('node:fs').writeFileSync(${JSON.stringify(join(root, "injected"))},'unsafe');`);
   server = http.createServer((request, response) => {
