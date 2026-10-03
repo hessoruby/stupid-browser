@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
 import { ProfileRegistry } from "../src/main/profiles/registry";
+import { BrowserLock } from "../src/main/profiles/browser-lock";
 async function main() {
   await ensureResultsDirectory("test-results/screenshots", { recursive: true });
   const root = await mkdtemp(join(tmpdir(), "sb-profiles-ui-"));
@@ -23,7 +24,15 @@ async function main() {
       env: { ...process.env, PIXEL_USER_DATA: root },
     });
     apps.push(app);
-    const page = await app.firstWindow();
+    const gate = await app.firstWindow();
+    await gate.waitForURL("pixel-app://lock/unlock.html");
+    assert.equal(await gate.evaluate(() => typeof window.pixel), "undefined");
+    assert.deepEqual(await app.evaluate(({ webContents }) => webContents.getAllWebContents().map(contents => contents.getURL())), ["pixel-app://lock/unlock.html"]);
+    const opened = app.waitForEvent("window", { timeout: 15000 });
+    await gate.getByLabel("Browser password", { exact: true }).fill("profile-browser-lock-password");
+    await gate.getByLabel("Browser password", { exact: true }).press("Enter");
+    const page = await opened;
+    await page.waitForURL("pixel-app://ui/index.html");
     await page.waitForFunction(() => !!window.pixel);
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].show(),
@@ -39,7 +48,18 @@ async function main() {
         ),
     };
   };
+  const logout = async (browser: Awaited<ReturnType<typeof launch>>) => {
+    const exited = new Promise<void>(resolve => browser.app.process().once("exit", () => resolve()));
+    await browser.page.evaluate(() => { void window.pixel.invoke("profiles:logout").catch(() => {}); });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([exited, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Profile did not close on logout")), 15000);
+    })]).finally(() => clearTimeout(timer));
+    await browser.app.close().catch(() => {});
+    apps.splice(apps.indexOf(browser.app), 1);
+  };
   try {
+    await new BrowserLock(root).configure("profile-browser-lock-password");
     const parent = await launch();
     await parent.invoke("navigate", { input: "pixel://profiles" });
     await parent.app.evaluate(() => {
@@ -81,7 +101,7 @@ async function main() {
     });
     await parent.app.close();
     apps.splice(apps.indexOf(parent.app), 1);
-    const first = await launch(args.slice(1));
+    let first = await launch(args.slice(1));
     const firstState = (await first.invoke("state:get")) as any;
     const firstId = firstState.profiles.currentId;
     assert.equal(firstState.profiles.currentName, "tester-one");
@@ -95,20 +115,37 @@ async function main() {
           .getAllWebContents()
           .find((wc) => wc.getURL() === url)!
           .executeJavaScript(
-            'document.cookie="onlyOne=yes";localStorage.setItem("one", "yes")',
+            'document.cookie="onlyOne=yes; Max-Age=3600; Path=/";localStorage.setItem("one", "yes")',
           ),
       origin,
     );
     await first.invoke("bookmark:toggle");
+    await first.invoke("settings:save", { startup: "restore" });
+    await first.app.close();
+    apps.splice(apps.indexOf(first.app), 1);
+    first = await launch();
+    const resumed = (await first.invoke("state:get")) as any;
+    assert.equal(resumed.profiles.currentId, firstId);
+    assert.ok(resumed.tabs.some((tab: any) => tab.url === origin));
+    assert.ok(resumed.tabs.every((tab: any) => tab.url !== "pixel://profiles"));
+    assert.equal(resumed.bookmarks.length, 1);
+    await first.page.waitForFunction(() => document.title === "Profile fixture / STUPID BROWSER");
+    assert.equal(await first.app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find(contents => contents.getURL() === url)!.executeJavaScript('document.cookie + "|" + localStorage.getItem("one")'), origin), "onlyOne=yes|yes");
+    const invalid = await launch([`--sb-profile=${firstId}`]);
+    assert.equal(((await invalid.invoke("state:get")) as any).profiles.currentId, "default");
+    await invalid.page.getByRole("heading", { name: "PROFILES", exact: true }).waitFor();
+    await invalid.app.close();
+    apps.splice(apps.indexOf(invalid.app), 1);
     const registry = new ProfileRegistry(root);
     const secondProfile = await registry.create(
       "tester-two",
       "other-password-123",
     );
-    const second = await launch([
+    let second = await launch([
       `--sb-profile=${secondProfile.id}`,
       `--sb-ticket=${registry.ticket(secondProfile.id)}`,
     ]);
+    assert.equal(((await second.invoke("state:get")) as any).settings.startup, "newtab");
     await second.invoke("navigate", { input: origin });
     await second.page.waitForFunction(
       () => document.title === "Profile fixture / STUPID BROWSER",
@@ -132,17 +169,17 @@ async function main() {
       ((await first.invoke("state:get")) as any).bookmarks.length,
       1,
     );
-    const loggedOut = new Promise<void>(resolve => first.app.process().once("exit", () => resolve()));
-    await first.page.evaluate(() => { void window.pixel.invoke("profiles:logout").catch(() => {}); });
-    let logoutTimer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([loggedOut, new Promise((_, reject) => {
-      logoutTimer = setTimeout(() => reject(new Error("Profile did not close on logout")), 15000);
-    })]).finally(() => clearTimeout(logoutTimer));
-    await first.app.close().catch(() => {});
-    apps.splice(apps.indexOf(first.app), 1);
+    await logout(first);
     await second.app.close();
     apps.splice(apps.indexOf(second.app), 1);
-    const locked = await launch([`--sb-profile=${firstId}`]);
+    second = await launch();
+    const secondRestart = (await second.invoke("state:get")) as any;
+    assert.equal(secondRestart.profiles.currentId, secondProfile.id, "logout in an older profile must preserve the newer selected profile");
+    assert.equal(secondRestart.settings.startup, "newtab");
+    assert.equal(secondRestart.tabs.length, 1);
+    assert.equal(secondRestart.tabs[0].url, "pixel://newtab", "default startup must open a new tab directly in the remembered profile");
+    await logout(second);
+    const locked = await launch();
     assert.ok(((await locked.invoke("state:get")) as any).profiles.available.some((profile: any) => profile.id === firstId && profile.protected));
     assert.equal(
       ((await locked.invoke("state:get")) as any).profiles.currentId,
@@ -213,9 +250,13 @@ async function main() {
             "Controller launch arguments start a separate real Electron profile",
             "Cookies and localStorage isolated",
             "Bookmarks isolated",
+            "Normal close and restart resumes the selected profile and its saved tab without the profile manager",
+            "Default new-tab startup opens directly in the remembered profile without restoring old tabs or opening the profile manager",
+            "Browser passcode gate still precedes all guest contents on every profile launch and restart",
             "Direct profile launch without a ticket stays outside protected data",
             "Wrong password rejected by UI",
-            "Logout terminates the profile process; the permanent account requires authentication on return",
+            "Logout terminates the profile process, clears matching selection and requires profile authentication on return",
+            "Logging out an older profile preserves a different profile's newer selection",
             "Opening and deletion cannot race each other's password input",
             "Hashed passwords and one-use tickets covered by unit tests",
             "Delete requires the profile password and explicit confirmation; cancellation keeps data",
@@ -227,7 +268,7 @@ async function main() {
       ),
     );
     console.log(
-      "PASS profiles UI, authenticated launch, isolation, password rejection and confirmed deletion",
+      "PASS profiles UI, authenticated launch, restart persistence, logout, global gate, isolation and confirmed deletion",
     );
   } finally {
     for (const app of apps) await app.close().catch(() => {});

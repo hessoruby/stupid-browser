@@ -513,6 +513,7 @@ export async function execute(
       await owner.app.blocker.update();
       return;
     case "profiles:logout":
+      owner.app.profiles.logout();
       app.quit();
       return;
     case "recording:prepare":

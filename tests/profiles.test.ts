@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, rename, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rename, writeFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ProfileRegistry } from "../src/main/profiles/registry";
@@ -67,5 +67,87 @@ test("interrupted profile deletion preserves registered data and recovers an aba
     await writeFile(join(root, "profiles.lock"), JSON.stringify({ pid: 2147483647 }));
     await restored.remove(saved.id, "profile-test-password");
     assert.ok(!new ProfileRegistry(root).list().some(profile => profile.id === saved.id));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("an authenticated profile survives normal restart until explicit logout", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-profile-session-"));
+  try {
+    const registry = new ProfileRegistry(root);
+    assert.deepEqual(registry.startup(), { id: "default", needsSelection: false });
+    const profile = await registry.create("remembered", "session-test-password");
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true });
+    const token = registry.ticket(profile.id);
+    assert.deepEqual(new ProfileRegistry(root).startup(profile.id, token), { id: profile.id, needsSelection: false });
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: profile.id, needsSelection: false });
+    const session = join(root, "profile-session.json");
+    const data = await readFile(session, "utf8");
+    assert.deepEqual(JSON.parse(data), { version: 1, id: profile.id });
+    assert.equal(await readFile(session + ".bak", "utf8"), data);
+    assert.ok(!data.includes("session-test-password"));
+    if (process.platform !== "win32") assert.equal((await stat(session)).mode & 0o777, 0o600);
+    const outstanding = registry.ticket(profile.id);
+    registry.logout(profile.id);
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true });
+    assert.equal(new ProfileRegistry(root).consumeTicket(profile.id, outstanding), false);
+    assert.deepEqual(JSON.parse(await readFile(session, "utf8")), { version: 1, id: null });
+    assert.equal(await readFile(session + ".bak", "utf8"), await readFile(session, "utf8"));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("explicit invalid profile launches never fall back to a remembered protected profile", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-profile-invalid-session-"));
+  try {
+    const registry = new ProfileRegistry(root);
+    const profile = await registry.create("selected", "session-test-password");
+    const token = registry.ticket(profile.id);
+    registry.startup(profile.id, token);
+    for (const [id, ticket] of [[profile.id, undefined], [profile.id, token], ["default", ""], ["../escape", "invalid"], ["", ""], [undefined, token]]) {
+      assert.deepEqual(new ProfileRegistry(root).startup(id, ticket), { id: "default", needsSelection: true });
+    }
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: profile.id, needsSelection: false });
+    registry.logout(profile.id);
+    const defaultTicket = registry.ticket("default");
+    assert.deepEqual(registry.startup("default", defaultTicket), { id: "default", needsSelection: false });
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: false });
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("missing, damaged, stale or partially replaced profile sessions fail closed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-profile-session-damaged-"));
+  try {
+    const registry = new ProfileRegistry(root);
+    const profile = await registry.create("selected", "session-test-password");
+    registry.startup(profile.id, registry.ticket(profile.id));
+    const file = join(root, "profile-session.json");
+    const valid = await readFile(file, "utf8");
+    const invalid = ["{broken", "null", "[]", JSON.stringify({ version: 2, id: profile.id }), JSON.stringify({ version: 1, id: "../escape" }), JSON.stringify({ version: 1, id: profile.id, password: "forbidden" }), JSON.stringify({ version: 1, id: null })];
+    for (const value of invalid) {
+      await writeFile(file, value);
+      assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true });
+    }
+    await writeFile(file, valid);
+    await writeFile(file + ".bak", JSON.stringify({ version: 1, id: null }));
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true }, "an interrupted logout must not restore the stale primary selection");
+    await writeFile(file + ".bak", valid);
+    await rm(file);
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true }, "a lone old backup must not authorize a profile");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("deleting the remembered profile clears selection without logging out another profile", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sb-profile-session-delete-"));
+  try {
+    const registry = new ProfileRegistry(root);
+    const first = await registry.create("selected-one", "session-test-password");
+    const second = await registry.create("selected-two", "other-test-password");
+    registry.startup(first.id, registry.ticket(first.id));
+    registry.startup(second.id, registry.ticket(second.id));
+    registry.logout(first.id);
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: second.id, needsSelection: false });
+    await registry.remove(second.id, "other-test-password");
+    assert.deepEqual(new ProfileRegistry(root).startup(), { id: "default", needsSelection: true });
+    assert.deepEqual(JSON.parse(await readFile(join(root, "profile-session.json"), "utf8")), { version: 1, id: null });
+    assert.ok(new ProfileRegistry(root).list().some(profile => profile.id === first.id));
   } finally { await rm(root, { recursive: true, force: true }); }
 });

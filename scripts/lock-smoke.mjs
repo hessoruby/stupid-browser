@@ -25,7 +25,8 @@ try {
   await field.fill("part-secret");
   const mask = lock.locator(".mask-value");
   assert.equal(await mask.textContent(), "***********");
-  assert.ok(await mask.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 36));
+  assert.ok(await mask.evaluate(node => parseFloat(getComputedStyle(node).fontSize) >= 48));
+  assert.ok(await mask.evaluate(node => parseFloat(getComputedStyle(node).fontWeight) >= 700));
   assert.equal(await lock.evaluate(() => document.body.innerText.includes("part-secret")), false);
   await lock.screenshot({ path: "test-results/lock/stars.png" });
   await field.press("Backspace");

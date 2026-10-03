@@ -128,6 +128,78 @@ export class ProfileRegistry {
       throw new Error("Unknown profile.");
     return join(this.root, "profiles", id);
   }
+  startup(profile?: string, ticket?: string): { id: string; needsSelection: boolean } {
+    if (profile !== undefined || ticket !== undefined) {
+      if (profile && ticket && this.list().some(record => record.id === profile)) {
+        const lock = join(this.root, "profiles.lock");
+        const fd = this.acquireLock(lock);
+        try {
+          this.refresh();
+          if (this.list().some(record => record.id === profile) && this.consumeTicket(profile, ticket)) {
+            this.writeSession(profile);
+            return { id: profile, needsSelection: false };
+          }
+        } finally { closeSync(fd); unlinkSync(lock); }
+      }
+      return { id: "default", needsSelection: true };
+    }
+    const selected = this.activeProfile();
+    if (selected && !this.damaged) return { id: selected, needsSelection: false };
+    return { id: "default", needsSelection: this.damaged || this.list().some(profile => profile.protected) };
+  }
+  remember(id: string): void {
+    const lock = join(this.root, "profiles.lock");
+    const fd = this.acquireLock(lock);
+    try {
+      this.refresh();
+      this.directory(id);
+      this.writeSession(id);
+    } finally { closeSync(fd); unlinkSync(lock); }
+  }
+  logout(id: string): void {
+    const lock = join(this.root, "profiles.lock");
+    const fd = this.acquireLock(lock);
+    try {
+      this.refresh();
+      const selected = this.activeProfile();
+      if (selected === id || selected === undefined) this.writeSession(null);
+      this.revokeTickets(id);
+    } finally { closeSync(fd); unlinkSync(lock); }
+  }
+  private activeProfile(): string | null | undefined {
+    const file = join(this.root, "profile-session.json");
+    const load = (path: string): string | null => {
+      const value = readJSON(path, 1024) as { version?: unknown; id?: unknown };
+      if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1 ||
+          Object.keys(value).length !== 2 || !Object.hasOwn(value, "id") ||
+          (value.id !== null && (typeof value.id !== "string" || !this.list().some(profile => profile.id === value.id))))
+        throw new Error("Invalid saved profile selection.");
+      return value.id as string | null;
+    };
+    try {
+      const selected = load(file);
+      if (selected !== load(file + ".bak")) throw new Error("Incomplete saved profile selection.");
+      return selected;
+    } catch {
+      if ((existsSync(file) || existsSync(file + ".bak")) && !this.warnings.includes("Saved profile selection is unavailable. Choose a profile again."))
+        this.warnings.push("Saved profile selection is unavailable. Choose a profile again.");
+      return undefined;
+    }
+  }
+  private writeSession(id: string | null): void {
+    writeJSON(join(this.root, "profile-session.json"), { version: 1, id });
+  }
+  private revokeTickets(id: string): void {
+    const directory = join(this.root, "profile-tickets");
+    if (!existsSync(directory)) return;
+    for (const name of readdirSync(directory).filter(name => /^[0-9a-f]{64}\.json$/.test(name))) {
+      const file = join(directory, name);
+      let ticket: { id?: unknown };
+      try { ticket = readJSON(file, 1024) as { id?: unknown }; }
+      catch { quarantine(file); continue; }
+      if (ticket?.id === id) unlinkSync(file);
+    }
+  }
   async create(username: string, password: string): Promise<ProfileSummary> {
     if (this.damaged) throw new Error("Recover the damaged profile registry before creating profiles.");
     username = username.trim();
@@ -221,21 +293,17 @@ export class ProfileRegistry {
       this.refresh();
       if (this.damaged || !this.records.some(record => record.id === id)) throw new Error("Profile is unavailable.");
       const remaining = this.records.filter(record => record.id !== id);
+      const clearSelection = this.activeProfile() === id;
       const staged = directory + ".deleting";
       if (existsSync(staged)) throw new Error("Profile deletion needs recovery before it can continue.");
       renameSync(directory, staged);
       try { writeJSON(join(this.root, "profiles.json"), remaining); }
       catch (error) { renameSync(staged, directory); throw error; }
       this.records = remaining;
+      if (clearSelection) this.writeSession(null);
+      this.revokeTickets(id);
       try { rmSync(staged, { recursive: true, force: true }); }
       catch { throw new Error("Profile was removed, but some files could not be erased. Check filesystem permissions."); }
-      const tickets = join(this.root, "profile-tickets");
-      if (existsSync(tickets)) for (const name of readdirSync(tickets).filter(name => /^[0-9a-f]{64}\.json$/.test(name))) {
-        try {
-          const ticket = readJSON(join(tickets, name), 1024) as { id?: unknown };
-          if (ticket.id === id) unlinkSync(join(tickets, name));
-        } catch { quarantine(join(tickets, name)); }
-      }
     } finally { closeSync(fd); unlinkSync(lock); }
   }
   private acquireLock(lock: string): number {

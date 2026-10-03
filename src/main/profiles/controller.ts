@@ -4,6 +4,7 @@ import { ProfileRegistry } from "./registry";
 import type { PixelWindow } from "../windows/browser-window";
 export class ProfileController {
   readonly pendingURLs: string[] = [];
+  private loggedOut = false;
   constructor(
     readonly registry: ProfileRegistry,
     readonly currentId: string,
@@ -21,20 +22,33 @@ export class ProfileController {
   refresh(): void {
     this.registry.refresh();
   }
+  logout(): void {
+    this.loggedOut = true;
+    this.registry.logout(this.currentId);
+  }
   async create(
     owner: PixelWindow,
     username: string,
     password: string,
   ): Promise<void> {
+    this.checkOwner(owner);
     const profile = await this.registry.create(username, password);
+    this.checkOwner(owner);
     this.launch(owner, profile.id);
   }
   async open(owner: PixelWindow, id: string, password: string): Promise<void> {
+    this.checkOwner(owner);
     await this.registry.authenticate(id, password);
+    this.checkOwner(owner);
     this.launch(owner, id);
+  }
+  private checkOwner(owner: PixelWindow): void {
+    if (this.loggedOut || owner.disposing || owner.window.isDestroyed())
+      throw new Error("The profile window is closed or logged out.");
   }
   private launch(owner: PixelWindow, id: string): void {
     if (id === this.currentId) {
+      this.registry.remember(id);
       owner.active?.navigate(this.pendingURLs.shift() || "pixel://newtab");
       this.pendingURLs.splice(0).forEach((url) => owner.newTab(url, true));
       owner.notify("This profile is already open in this window.");

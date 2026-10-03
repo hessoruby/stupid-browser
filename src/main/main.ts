@@ -28,19 +28,12 @@ const profileArgument = process.argv
 const ticketArgument =
   process.argv
     .find((argument) => argument.startsWith("--sb-ticket="))
-    ?.slice(12) || "";
-const authenticatedProfile =
-  profileArgument &&
-  registry.list().some((profile) => profile.id === profileArgument) &&
-  registry.consumeTicket(profileArgument, ticketArgument)
-    ? profileArgument
-    : "default";
+    ?.slice(12);
+const profileStartup = registry.startup(profileArgument, ticketArgument);
+const authenticatedProfile = profileStartup.id;
 if (authenticatedProfile !== "default")
   app.setPath("userData", registry.directory(authenticatedProfile));
-const needsProfileSelection =
-  authenticatedProfile === "default" &&
-  !ticketArgument &&
-  (registry.damaged || registry.list().some((profile) => profile.protected));
+const needsProfileSelection = profileStartup.needsSelection;
 try {
   const settings = readJSON(join(app.getPath("userData"), "browser/settings.json"), 128 * 1024) as {hardwareAcceleration?:unknown};
   if (settings.hardwareAcceleration === false)
@@ -99,12 +92,7 @@ else {
     await pixel.blocker.ready;
     pixel.store.warnings.push(...registry.warnings);
     const urls = [...urlArgs(process.argv), ...pending];
-    if (
-      needsProfileSelection ||
-      (profileArgument &&
-        authenticatedProfile === "default" &&
-        profileArgument !== "default")
-    ) {
+    if (needsProfileSelection) {
       pixel.profiles.pendingURLs.push(...urls);
       pixel.createWindow(false, ["pixel://profiles"]);
     } else if (urls.length) pixel.createWindow(false, urls);
