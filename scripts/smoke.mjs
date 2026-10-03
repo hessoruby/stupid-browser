@@ -122,10 +122,10 @@ async function wcEval(fn, arg) {
     { url: origin + "/", fn: fn.toString(), arg },
   );
 }
-async function waitState(page, predicate) {
+async function waitState(page, predicate, argument) {
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline) {
-    if (await page.evaluate(predicate)) return;
+    if (await page.evaluate(predicate, argument)) return;
     await new Promise((resolve) => setTimeout(resolve, 40));
   }
   throw new Error("State timeout: " + predicate.toString());
@@ -633,10 +633,10 @@ try {
       );
       const count = (await invoke(page, "state:get")).tabs.length;
       await controlKey("T");
-      await waitState(page, async () => {
+      await waitState(page, async expected => {
         const s = await window.pixel.invoke("state:get");
-        return s.tabs.length === 6;
-      });
+        return s.tabs.length === expected;
+      }, count + 1);
       assert.equal((await invoke(page, "state:get")).tabs.length, count + 1);
       await page.waitForFunction(
         () =>
@@ -705,10 +705,10 @@ try {
       );
       child.on("error", j);
     });
-    await waitState(page, async () => {
+    await waitState(page, async before => {
       const s = await window.pixel.invoke("state:get");
-      return s.tabs.length > 6;
-    });
+      return s.tabs.length > before;
+    }, count);
     assert.equal((await invoke(page, "state:get")).tabs.length, count + 1);
   });
   await check("settings UI renders real controls", async () => {

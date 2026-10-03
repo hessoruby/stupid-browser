@@ -35,7 +35,7 @@ export class TabRecorder {
   }
   async start(owner: PixelWindow, id: string): Promise<void> {
     const job = this.jobs.get(id);
-    if (!job || job.owner !== owner || owner.recording.phase !== "starting")
+    if (!job || job.owner !== owner || owner.recording.phase !== "starting" || owner.recording.id !== id)
       throw new Error("Recording start has expired.");
     const local = !!internalPage(job.tab.state.url);
     const wc = (job.wc = local ? owner.window.webContents : job.tab.contents);
@@ -51,9 +51,12 @@ export class TabRecorder {
         height: Math.max(1, height - Math.round(top)),
       };
     };
+    let reserved = false;
+    const cancelled = () => job.stopping || this.jobs.get(id) !== job || owner.recording.id !== id || owner.active !== job.tab || owner.recordingClosing || owner.disposing || owner.window.isDestroyed();
     try {
+      if (cancelled()) throw new Error("Recording start has expired.");
       const first = await wc.capturePage(local ? rect() : undefined);
-      if (job.stopping || this.jobs.get(id) !== job || owner.active !== job.tab)
+      if (cancelled())
         throw new Error("The selected tab changed before recording started.");
       if (first.isEmpty())
         throw new Error("The current tab has no visible frame to record.");
@@ -64,7 +67,10 @@ export class TabRecorder {
         image.resize({ width, height }).toBitmap({ scaleFactor: 1 });
       let latest = frame(first);
       const file = await open(job.path + ".part", "wx", 0o600);
+      reserved = true;
       await file.close();
+      if (cancelled())
+        throw new Error("Recording start has expired.");
       const child = (job.child = spawn(
         "ffmpeg",
         [
@@ -136,11 +142,7 @@ export class TabRecorder {
           } catch (error) {
             owner.notify("Recording could not be saved: " + String(error));
           } finally {
-            this.jobs.delete(id);
-            owner.recording = { phase: "idle" };
-            owner.changed();
-            if (owner.recordingClosing && !owner.window.isDestroyed())
-              owner.window.close();
+            this.finish(job);
             resolve();
           }
         }),
@@ -149,8 +151,9 @@ export class TabRecorder {
         child.once("spawn", resolve);
         child.once("error", reject);
       });
-      if (job.stopping) {
-        await job.done;
+      if (cancelled()) {
+        job.stopping = true;
+        await this.stopChild(job);
         return;
       }
       let lastFrame = 0;
@@ -184,12 +187,10 @@ export class TabRecorder {
       owner.changed();
     } catch (error) {
       if (job.child) {
-        job.child.stdin.end();
-        await job.done;
+        await this.stopChild(job);
       } else {
-        this.jobs.delete(id);
-        owner.recording = { phase: "idle" };
-        owner.changed();
+        if (reserved) await unlink(job.path + ".part").catch(() => {});
+        this.finish(job);
       }
       throw new Error("Tab recording could not start: " + String(error));
     }
@@ -204,17 +205,28 @@ export class TabRecorder {
     job.stopping = true;
     if (job.timer) clearInterval(job.timer);
     if (job.wc && !job.wc.isDestroyed()) job.wc.endFrameSubscription();
-    owner.recording.phase = "saving";
-    owner.changed();
-    if (job.child) {
-      job.child.stdin.end();
-      const timeout = setTimeout(() => job.child?.kill("SIGTERM"), 10000);
-      await job.done;
-      clearTimeout(timeout);
-    } else {
-      this.jobs.delete(id);
-      owner.recording = { phase: "idle" };
+    if (owner.recording.id === id) {
+      owner.recording.phase = "saving";
       owner.changed();
     }
+    if (job.child) {
+      await this.stopChild(job);
+    } else this.finish(job);
+  }
+  private async stopChild(job: Job): Promise<void> {
+    job.child?.stdin.end();
+    const timeout = setTimeout(() => job.child?.kill("SIGTERM"), 10000);
+    try { await job.done; }
+    finally { clearTimeout(timeout); }
+  }
+  private finish(job: Job): void {
+    if (this.jobs.get(job.id) !== job) return;
+    this.jobs.delete(job.id);
+    const owner = job.owner;
+    if (owner.recording.id !== job.id) return;
+    owner.recording = { phase: "idle" };
+    owner.changed();
+    if (owner.recordingClosing && !owner.window.isDestroyed())
+      owner.window.close();
   }
 }

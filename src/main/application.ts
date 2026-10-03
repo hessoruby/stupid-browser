@@ -45,6 +45,7 @@ export class PixelApplication {
         ? join(app.getPath("home"), "Downloads")
         : app.getPath("downloads"),
     );
+    this.store.onSaveError = message => this.windows.filter(window => !window.disposing && !window.window.isDestroyed()).forEach(window => window.notify(message));
     this.uiSession = session.fromPartition("pixel-ui");
     this.normalSession = session.fromPartition("persist:pixel-web");
     this.blocker = new BlockerManager(this.store, this.normalSession, join(app.getPath("userData"), "browser"), root, () => this.broadcast(false));
@@ -267,14 +268,26 @@ export class PixelApplication {
     if (this.windows.length) this.saveSession();
   }
   openExternalURLs(urls: string[]): void {
+    if (this.quitting) return;
     urls = urls.filter(isWebURL).slice(0, 50);
     if (!urls.length) return;
-    const target = this.windows.find((w) => !w.privateMode);
+    const target = this.windows.find((w) => !w.privateMode && !w.disposing && !w.window.isDestroyed());
     if (target) {
-      urls.forEach((url) => target.newTab(url));
-      target.window.show();
-      target.window.focus();
-    } else this.createWindow(false, urls);
+      const capacity = Math.max(0, 200 - target.tabs.length);
+      try {
+        for (const url of urls.slice(0, capacity)) target.newTab(url);
+        if (urls.length > capacity) target.notify("Some links could not open because this window has reached its tab limit.");
+        if (!target.window.isDestroyed()) {
+          target.window.show();
+          target.window.focus();
+        }
+      } catch {
+        if (!target.disposing && !target.window.isDestroyed()) target.notify("External links could not all be opened. Try again in another window.");
+      }
+    } else {
+      try { this.createWindow(false, urls); }
+      catch { console.warn("External links could not open a browser window."); }
+    }
   }
   flush(): void {
     this.blocker.close();
@@ -282,6 +295,6 @@ export class PixelApplication {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.captureSession();
     this.quitting = true;
-    this.store.flush();
+    this.store.flush(false);
   }
 }

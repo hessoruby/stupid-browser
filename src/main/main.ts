@@ -60,6 +60,10 @@ const urlArgs = (args: string[]) => args.filter(isWebURL).slice(0, 50);
 const queueURLs = (urls: string[]): void => { pending.push(...urls.slice(0, Math.max(0, 50 - pending.length))); };
 if (!owned) app.quit();
 else {
+  app.on("select-client-certificate", (event, _contents, _url, _certificates, callback) => {
+    event.preventDefault();
+    callback();
+  });
   app.on("second-instance", (_e, args) => {
     const urls = urlArgs(args);
     if (pixel) {

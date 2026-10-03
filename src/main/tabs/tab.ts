@@ -20,6 +20,7 @@ export class Tab {
   inactiveSince = Date.now();
   private mediaPlaying = false;
   private fullscreen = false;
+  private navigationGeneration = 0;
   private skipVisit = false;
   private scroll = { x: 0, y: 0 };
   state: TabState;
@@ -99,6 +100,7 @@ export class Tab {
     });
     wc.on("did-stop-loading", refresh);
     wc.on("did-start-navigation", (details) => {
+      if (current() && details.isMainFrame) this.navigationGeneration++;
       if (
         !current() || !details.isMainFrame ||
         details.isSameDocument ||
@@ -320,6 +322,7 @@ export class Tab {
   }
   navigate(url: string, typed = false): void {
     if (this.destroyed || this.owner.disposing || (!guestURLAllowed(url) && !internalPage(url))) throw new Error("Navigation is unavailable or its protocol is blocked.");
+    this.navigationGeneration++;
     if (this.state.sleeping) this.wake(false);
     this.owner.app.blocker.navigation(this.contents.id);
     this.mediaPlaying = false;
@@ -365,6 +368,7 @@ export class Tab {
     });
   }
   private navigated(url: string): void {
+    this.navigationGeneration++;
     this.state.url = url;
     this.state.error = undefined;
     this.state.security = url.startsWith("https:")
@@ -430,6 +434,9 @@ export class Tab {
     if (this.state.sleeping) return true;
     const wc = this.contents;
     const app = this.owner.app;
+    const generation = this.navigationGeneration;
+    const url = this.state.url;
+    const documentURL = wc.getURL();
     const conditions = () => ({
       active: this.owner.active === this,
       pinned: this.state.pinned,
@@ -475,8 +482,10 @@ export class Tab {
     }
     if (
       !this.owner.tabs.includes(this) ||
+      this.destroyed || this.owner.disposing ||
       wc !== this.contents ||
-      wc.isDestroyed()
+      wc.isDestroyed() || this.navigationGeneration !== generation ||
+      this.state.url !== url || wc.getURL() !== documentURL
     )
       return false;
     blocker ||= sleepBlocker(conditions(), automatic);

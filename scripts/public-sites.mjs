@@ -23,7 +23,11 @@ try {
     "https://www.reddit.com",
     "https://en.wikipedia.org",
     "https://mail.google.com",
+    "https://docs.google.com",
     "https://discord.com/app",
+    "https://web.whatsapp.com",
+    "https://open.spotify.com",
+    "https://www.twitch.tv",
     "https://chatgpt.com",
     "https://vercel.com",
   ]) {

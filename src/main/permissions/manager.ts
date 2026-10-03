@@ -32,16 +32,20 @@ export class PermissionManager {
     ) => void,
     private accepts: (wc: Electron.WebContents) => boolean = () => true,
   ) {}
-  private context(wc: Electron.WebContents, requestingUrl: string): (() => boolean) | undefined {
+  private context(wc: Electron.WebContents, requestingUrl: string, isMainFrame: boolean, requestingFrame?: Electron.WebFrameMain): (() => boolean) | undefined {
     try {
       if (wc.isDestroyed() || !this.accepts(wc) || !permissionOrigin(requestingUrl)) return;
       const topURL = wc.getURL();
-      const frame = [wc.mainFrame, ...wc.mainFrame.framesInSubtree].find(frame => frame.url === requestingUrl);
-      if (!frame) return;
+      const main = wc.mainFrame;
+      const candidates = isMainFrame ? [main] : main.framesInSubtree.filter(frame => frame !== main);
+      const matching = candidates.filter(frame => frame.url === requestingUrl && (!requestingFrame || frame === requestingFrame));
+      if (matching.length !== 1) return;
+      const frame = matching[0];
       return () => {
         try {
           return !wc.isDestroyed() && this.accepts(wc) && wc.getURL() === topURL &&
-            !frame.detached && !frame.isDestroyed?.() && frame.url === requestingUrl;
+            !frame.detached && !frame.isDestroyed?.() && frame.url === requestingUrl &&
+            (isMainFrame ? wc.mainFrame === frame : wc.mainFrame.framesInSubtree.includes(frame));
         } catch { return false; }
       };
     } catch { return; }
@@ -92,7 +96,7 @@ export class PermissionManager {
     ses.setPermissionRequestHandler((wc, permission, callback, details) => {
       const requestingUrl = details.requestingUrl;
       const origin = permissionOrigin(requestingUrl);
-      const valid = this.context(wc, requestingUrl);
+      const valid = this.context(wc, requestingUrl, details.isMainFrame);
       const keys = permissionKeys(permission, {
         mediaTypes: "mediaTypes" in details ? details.mediaTypes : undefined,
       });
@@ -133,7 +137,7 @@ export class PermissionManager {
       async (request, callback) => {
         const wc = request.frame ? webContents.fromFrame(request.frame) : null;
         const origin = permissionOrigin(request.securityOrigin);
-        const valid = wc && request.frame ? this.context(wc, request.frame.url) : undefined;
+        const valid = wc && request.frame ? this.context(wc, request.frame.url, request.frame === wc.mainFrame, request.frame) : undefined;
         let responded = false;
         const respond = (streams: Electron.Streams) => {
           if (responded || request.frame?.isDestroyed()) return;

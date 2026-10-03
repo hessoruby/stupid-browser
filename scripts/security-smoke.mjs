@@ -48,6 +48,14 @@ try {
  await page.getByRole("heading",{name:"STUPID BROWSER",exact:true}).waitFor();
  await page.screenshot({path:"test-results/security/ui-after.png"});
  let normalId;
+ await check("client identities are never automatically selected for TLS requests",async()=>{
+  const result=await app.evaluate(({app,BrowserWindow})=>{
+   let prevented=false,called=0,selected;
+   const registered=app.emit("select-client-certificate",{preventDefault(){prevented=true;}},BrowserWindow.getAllWindows()[0].webContents,"https://untrusted.example/",[{data:"untrusted-placeholder"}],certificate=>{called++;selected=certificate;});
+   return {registered,prevented,called,selected:selected!==undefined};
+  });
+  assert.deepEqual(result,{registered:true,prevented:true,called:1,selected:false});
+ });
  await check("website, subframe and worker have no Node, Electron or browser bridge",async()=>{
   normalId=await navigate(origin+"/");
   const prefs=await app.evaluate(({webContents},id)=>webContents.fromId(id).getLastWebPreferences(),normalId);

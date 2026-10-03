@@ -54,7 +54,7 @@ export class BlockerManager {
   navigation(id: number): void {
     const entry = this.pages.get(id);
     if (!entry) return;
-    entry.ads = 0; entry.trackers = 0; entry.generation++; entry.cssKey = undefined;
+    entry.ads = 0; entry.trackers = 0; entry.generation++;
     if (entry.notifyTimer) clearTimeout(entry.notifyTimer);
     entry.notifyTimer = undefined;
     entry.changed();
@@ -113,9 +113,10 @@ export class BlockerManager {
     return pending;
   }
   private async applyConfiguration(session: Electron.Session, patch: ActionPayloads["blocker:configure"]): Promise<void> {
-    const preferences = validatePreferences({ ...this.preferences(session), ...patch });
-    await this.repository.get(filterSelection(preferences));
+    const selection = filterSelection(validatePreferences({ ...this.preferences(session), ...patch }));
+    await this.repository.get(selection);
     if (!this.contexts.has(session)) throw new Error("This browsing session has closed.");
+    const preferences = validatePreferences({ ...this.preferences(session), ...patch });
     if (session === this.normal) { this.store.blocker = preferences; this.store.changed("blocker"); }
     else this.contexts.set(session, preferences);
     for (const page of this.pages.values()) if (page.contents.session === session) await this.applyCosmetics(page);
@@ -145,6 +146,7 @@ export class BlockerManager {
       const previous = entry.cssKey; entry.cssKey = undefined;
       await contents.removeInsertedCSS(previous).catch(() => {});
     }
+    if (generation !== entry.generation || this.pages.get(contents.id) !== entry || contents.isDestroyed()) return;
     const url = entry.url(), preferences = this.preferences(contents.session);
     if (!isWebURL(url) || localDevelopment(url) || siteExcepted(url, preferences.exceptions) || contents.getURL() !== url) return;
     const css = this.repository.current(filterSelection(preferences))?.cosmetics(url, preferences.mode);

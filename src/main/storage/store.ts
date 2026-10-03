@@ -46,7 +46,11 @@ export class Store {
   windows: SavedWindow[] = [];
   zoom: Record<string, number> = {};
   warnings: string[] = [];
+  onSaveError?: (message: string) => void;
   private dirty = new Set<StoreKey | BlockerStoreKey>();
+  private failedSaves = new Set<StoreKey | BlockerStoreKey>();
+  private retryAttempts = 0;
+  private closed = false;
   private timer?: NodeJS.Timeout;
   constructor(
     private directory: string,
@@ -157,12 +161,16 @@ export class Store {
   }
   changed(...keys: (StoreKey | BlockerStoreKey)[]): void {
     keys.forEach((k) => this.dirty.add(k));
+    if (this.closed) return;
+    this.retryAttempts = 0;
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => this.flush(), 250);
     this.timer.unref();
   }
-  flush(): void {
+  flush(retry = true): void {
+    if (!retry) this.closed = true;
     if (this.timer) clearTimeout(this.timer);
+    this.timer = undefined;
     for (const key of this.dirty) {
       const path = join(this.directory, key + ".json");
       try {
@@ -175,10 +183,22 @@ export class Store {
         }
         writeJSON(path, this[key]);
         this.dirty.delete(key);
+        if (this.failedSaves.delete(key)) this.warnings = this.warnings.filter(warning => warning !== "Unable to save " + key + " data.");
       } catch (e) {
         console.error("STUPID BROWSER data save failed", key, (e as NodeJS.ErrnoException).code || "IO_ERROR");
-        if (!this.warnings.includes("Unable to save " + key + " data.")) this.warnings.push("Unable to save " + key + " data.");
+        const message = "Unable to save " + key + " data.";
+        if (!this.warnings.includes(message)) this.warnings.push(message);
+        if (!this.failedSaves.has(key)) {
+          this.failedSaves.add(key);
+          try { this.onSaveError?.(message); }
+          catch { console.warn("The browser save warning could not be displayed."); }
+        }
       }
+    }
+    if (!this.dirty.size) this.retryAttempts = 0;
+    else if (retry && !this.closed && this.retryAttempts < 5) {
+      this.timer = setTimeout(() => this.flush(), 1000 * 2 ** this.retryAttempts++);
+      this.timer.unref();
     }
   }
   visit(url: string, title: string, typed = false): void {

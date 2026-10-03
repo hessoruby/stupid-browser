@@ -218,11 +218,11 @@ export class DownloadManager {
     this.persist(privateMode);
   }
   forgetPrivate(): void {
-    for (const record of this.privateRecords.filter((d) => !d.temporary)) {
+    for (const record of this.privateRecords.filter(d => this.visiblePrivate.has(d.id))) {
       this.items.get(record.id)?.cancel();
       this.external.get(record.id)?.cancel?.();
+      this.removeRecord(record.id);
     }
-    for (const record of this.privateRecords.filter(d => this.visiblePrivate.has(d.id))) this.removeRecord(record.id);
   }
   forgetTemporary(ses: Electron.Session): void {
     this.closedSessions.add(ses);

@@ -170,6 +170,8 @@ These routes render locally inside the trusted browser shell. Remote websites ne
 
 ## Architecture and data
 
+The current architecture, verified defects and incremental Chrome-gap roadmap are recorded in [BROWSER_AUDIT.md](docs/BROWSER_AUDIT.md). See [SECURITY_MODEL.md](docs/SECURITY_MODEL.md), [EXTENSION_COMPATIBILITY.md](docs/EXTENSION_COMPATIBILITY.md) and [CHROME_COMPARISON.md](docs/CHROME_COMPARISON.md) for trust boundaries, researched API limits and measurement status. Future capabilities described there are not presented as implemented features.
+
 `src/main/` owns native windows, tab views, sessions, persistence, downloads, permissions, Linux registration and IPC. `src/preload/` exposes only a typed browser action bridge to the trusted UI. `src/renderer/` owns the chrome and local page modules. `src/shared/` defines the contract, URL policy and IPC validators. `scripts/` contains build, installation, packaging support and runtime verification. `assets/` contains the original artwork and desktop template.
 
 The new-tab page uses the supplied monochrome illustration from `src/renderer/stupid-browser-newtab.png`. The build serves it through the trusted `pixel-app://ui` protocol, so it remains local and is included in packaged builds.

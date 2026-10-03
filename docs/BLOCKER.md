@@ -34,11 +34,11 @@ Cache metadata, hashes, engine versions and serialized integrity are checked. Fi
 
 ## Measured impact
 
-Measured on this Arch Linux machine with disposable profiles and sequential launches:
+Earlier development measurements on this Arch Linux machine used disposable profiles and sequential launches. The fresh-profile sample does not establish OS-cold startup. Current Phase 1 raw measurements and methodology limits are recorded in [BROWSER_AUDIT.md](BROWSER_AUDIT.md) and [phase1-baseline.json](../benchmarks/phase1-baseline.json); different desktop load/display conditions can change results.
 
 | Measurement | OFF | BALANCED |
 | --- | ---: | ---: |
-| Cold startup to trusted UI | 1,151 ms | 1,023 ms |
+| First fresh-profile launch to trusted UI | 1,151 ms | 1,023 ms |
 | Median of three cached startups | 915 ms | 971 ms |
 | Median browser-process working set | 281.0 MiB | 299.8 MiB |
 | Synthetic page load | 343 ms | 142 ms |

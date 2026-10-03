@@ -11,10 +11,12 @@ export class RecordingManager {
     return this.tab.isRecordingTab(tab);
   }
   private completed = new Map<number, () => void>();
+  private stopping = false;
   get active(): boolean {
     return this.owners().some((owner) => owner.recording.phase !== "idle");
   }
   async stopAll(): Promise<void> {
+    this.stopping = true;
     await Promise.all(
       this.owners()
         .filter((owner) => owner.recording.phase !== "idle")
@@ -30,11 +32,14 @@ export class RecordingManager {
                 resolve();
               });
               if (owner.recording.id && this.tab.has(owner.recording.id)) {
-                void this.tab.stop(owner, owner.recording.id).finally(() => {
+                void this.tab.stop(owner, owner.recording.id).catch(() => console.warn("A recording could not be finalized during browser shutdown.")).finally(() => {
                   clearTimeout(timer);
                   this.completed.delete(owner.window.id);
                   resolve();
                 });
+              } else if (owner.recording.phase === "starting" && !owner.recording.id) {
+                owner.recording.phase = "saving";
+                owner.changed();
               } else owner.event("stop-recording");
             }),
         ),
@@ -49,17 +54,22 @@ export class RecordingManager {
     );
   }
   async prepare(owner: PixelWindow): Promise<{ id: string; native: boolean }> {
+    if (this.stopping || owner.recordingClosing || owner.disposing || owner.window.isDestroyed())
+      throw new Error("Recording is unavailable while the browser is closing.");
     if (owner.recording.phase !== "idle")
       throw new Error("This window is already recording or saving.");
     const target = owner.active;
     if (!target) throw new Error("Open a tab to record.");
-    owner.recording = { phase: "starting" };
+    const preparation: PixelWindow["recording"] = { phase: "starting" };
+    owner.recording = preparation;
     owner.changed();
     try {
       const job = await this.files.create(owner.window.id, this.directory);
       const native = true;
       if (native) {
         await this.files.finish(owner.window.id, job.id);
+        if (this.stopping || owner.recordingClosing || owner.disposing || owner.window.isDestroyed() || owner.recording !== preparation || preparation.phase !== "starting")
+          throw new Error("Recording preparation was cancelled.");
         if (owner.active !== target)
           throw new Error("The selected tab changed before recording started.");
         this.tab.reserve(owner, target, job.id, job.path);
@@ -68,8 +78,13 @@ export class RecordingManager {
       owner.changed();
       return { id: job.id, native };
     } catch (error) {
-      owner.recording = { phase: "idle" };
-      owner.changed();
+      if (owner.recording === preparation) {
+        owner.recording = { phase: "idle" };
+        this.completed.get(owner.window.id)?.();
+        this.completed.delete(owner.window.id);
+        owner.changed();
+        if (owner.recordingClosing && !owner.window.isDestroyed()) owner.window.close();
+      }
       throw error;
     }
   }
