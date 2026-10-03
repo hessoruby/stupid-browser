@@ -1,6 +1,6 @@
 # Chrome comparison
 
-Date: 2026-10-03. **Native pilot completed; the repeated baseline is next. No performance winner is established.** The comparator is official **Google Chrome for Testing 154.0.8037.92**, not Chromium or Playwright Chromium. STUPID uses Electron 44.5.1 / Chromium 152.0.7977.130. This version/flavor difference limits attribution and does not establish parity with consumer Chrome.
+Date: 2026-10-03. **Repeated native baseline completed: 80 measured launches passed. No general performance winner is established.** The comparator is official **Google Chrome for Testing 154.0.8037.92**, not Chromium or Playwright Chromium. STUPID uses Electron 44.5.1 / Chromium 152.0.7977.130. This version/flavor difference limits attribution and does not establish parity with consumer Chrome.
 
 The recorded [Phase 1 baseline](../benchmarks/phase1-baseline.json) compares blocker OFF/BALANCED within STUPID. Playwright injects automation/background/network switches in that launcher; those samples must not be presented as stock production startup. Phase 2 uses native packaged executables, no debugging port, no Playwright loader and no security-disabling switches.
 
@@ -20,8 +20,8 @@ The harness has regressions for process/PID reuse, detached helper cleanup, prot
 
 | Category | Status | Evidence needed |
 |---|---|---|
-| Cold/warm startup | ⚠ NOT TESTABLE for an overall claim | Native fixture readiness pilot available; repeated fresh/warmed-profile trials next. True OS-cold/UI-ready timing remains unmeasured. |
-| RAM, CPU, process count | ⚠ NOT TESTABLE for an overall claim | Pilot samples exist; repeated 1/5/10/20-tab initial-open workload next. This is not an all-tabs-visited workload or steady-state idle proof. |
+| Cold/warm startup | ⚠ NOT TESTABLE for an overall claim | Five native fresh/warmed-profile trials per case recorded below. True OS-cold/UI-ready timing remains unmeasured. |
+| RAM, CPU, process count | ⚠ NOT TESTABLE for an overall claim | Five 1/5/10/20-tab initial-open trials per case below; CPU counts are explicit. This is not an all-tabs-visited workload or steady-state idle proof. |
 | GPU and tab switching | ⚠ NOT TESTABLE YET | Stable hardware/display setup, timestamped traces. |
 | Page loads, Speedometer, JavaScript | ⚠ NOT TESTABLE YET | Same fixtures/version, repeated raw results and medians. |
 | Website compatibility | ⚠ NOT TESTABLE YET for parity | Disposable capability tests plus authenticated/OAuth/media flows. Landing-page load is insufficient. |
@@ -35,6 +35,53 @@ The harness has regressions for process/PID reuse, detached helper cleanup, prot
 | Downloads and stability | ⚠ NOT TESTABLE YET for parity | Shared workload, interrupted/resume/restart/crash stress. |
 | UI simplicity | Subjective | User evaluation; no objective winner assigned. |
 | Installer/application size | ⚠ NOT TESTABLE YET | Same OS/architecture, comparable installed and compressed formats. |
+
+## Repeated native baseline
+
+[Raw baseline](../benchmarks/phase2-native-baseline-20261003.json), source commit `a6f787467404d15f64b7fed942490b07710146cb`, clean tree at launch. Run: 2026-10-03 09:31:06–09:48:42 UTC. All **80 measured trials and 40 priming launches passed**; all 120 supplied owned renderer sandbox evidence. Final cleanup reported no errors, and disposable profiles were removed. Earlier failed pilots remain available above.
+
+Values below are **median (minimum–maximum)**, calculated from five measured launches per case unless noted. Memory/process summaries use the final process sample after a five-second settle and three one-second CPU intervals. The raw report includes all observations and nearest-rank p95; with five observations that p95 is the maximum.
+
+| Profile | Tabs | STUPID visible-fixture readiness, ms | Chrome for Testing readiness, ms | STUPID PSS, MiB | Chrome for Testing PSS, MiB |
+|---|---|---|---|---|---|
+| fresh | 1 | 2976 (1408–3043) | 1694 (1315–1801) | 379.8 (377.3–383.7) | 570.0 (567.3–576.3) |
+| fresh | 5 | 2732 (1537–2949) | 2283 (1857–2536) | 449.5 (440.2–451.6) | 634.0 (627.5–635.2) |
+| fresh | 10 | 1837 (1558–3019) | 2707 (2469–2872) | 531.4 (521.1–532.8) | 699.7 (697.6–700.4) |
+| fresh | 20 | 2207 (1960–2500) | 3680 (3178–4055) | 695.1 (691.6–701.1) | 847.2 (843.7–854.8) |
+| warm | 1 | 1301 (1276–1402) | 1494 (1391–1584) | 358.5 (355.6–360.0) | 536.2 (533.9–539.2) |
+| warm | 5 | 1583 (1243–1693) | 1986 (1723–2292) | 421.8 (417.3–424.4) | 593.7 (586.8–597.7) |
+| warm | 10 | 1679 (1629–1750) | 2569 (2436–2718) | 505.9 (500.6–508.7) | 664.4 (661.5–666.0) |
+| warm | 20 | 2036 (1915–2342) | 3426 (3042–3990) | 669.2 (665.2–671.4) | 808.0 (802.0–813.0) |
+
+| Profile | Tabs | STUPID summed RSS, MiB | Chrome for Testing summed RSS, MiB | STUPID observed idle CPU, % | Chrome for Testing observed idle CPU, % | STUPID / Chrome descendant processes |
+|---|---|---|---|---|---|---|
+| fresh | 1 | 894.9 (894.1–898.7) | 1955.2 (1950.8–1970.5) | 0.00 (0.00–0.65); n=5 | 0.00 (0.00–0.65); n=5 | 8 (8–8) / 15 (15–15) |
+| fresh | 5 | 1299.7 (1289.7–1303.0) | 2515.0 (2490.2–2523.7) | 0.65 (0.33–3.25); n=4 | 0.32 (0.00–0.97); n=5 | 12 (12–12) / 19 (19–19) |
+| fresh | 10 | 1788.0 (1774.1–1799.7) | 3172.0 (3144.4–3180.1) | 0.32 (0.00–0.97); n=5 | 0.96 (0.64–0.96); n=4 | 17 (17–17) / 24 (24–24) |
+| fresh | 20 | 2789.7 (2784.5–2793.5) | 4201.0 (4134.4–4556.2) | 0.32 (0.00–0.96); n=5 | 1.28 (0.32–1.60); n=5 | 27 (27–27) / 34 (34–34) |
+| warm | 1 | 876.2 (871.3–880.2) | 1713.5 (1712.9–1719.5) | 0.33 (0.00–0.65); n=4 | 0.00 (0.00–0.65); n=5 | 8 (8–8) / 13 (13–13) |
+| warm | 5 | 1272.0 (1266.1–1275.4) | 2254.8 (2221.3–2280.5) | 0.65 (0.33–2.93); n=5 | 0.64 (0.00–3.89); n=5 | 12 (12–12) / 17 (17–17) |
+| warm | 10 | 1770.1 (1754.0–1772.5) | 2924.6 (2901.3–2934.3) | 0.32 (0.00–0.64); n=4 | 8.01 (0.64–15.10); n=5 | 17 (17–17) / 22 (22–22) |
+| warm | 20 | 2754.6 (2751.8–2773.5) | 4221.4 (3909.4–4271.6) | 0.32 (0.00–0.32); n=3 | 0.96 (0.32–1.59); n=4 | 27 (27–27) / 32 (32–32) |
+
+| Profile | Tabs | STUPID all-fixture-tabs-loaded, ms | Chrome for Testing all-fixture-tabs-loaded, ms |
+|---|---|---|---|
+| fresh | 1 | 1394 (1310–1435) | 1700 (1318–1808) |
+| fresh | 5 | 1688 (1127–1860) | 2308 (1875–2560) |
+| fresh | 10 | 2019 (1703–2066) | 2712 (2558–2874) |
+| fresh | 20 | 2672 (2306–2915) | 3968 (3270–4344) |
+| warm | 1 | 1303 (1281–1406) | 1495 (1388–1588) |
+| warm | 5 | 1583 (1356–1693) | 1996 (1747–2296) |
+| warm | 10 | 1881 (1831–1908) | 2609 (2530–2821) |
+| warm | 20 | 2449 (2408–2841) | 3673 (3431–4129) |
+
+CPU summaries have **73 complete measured trials out of 80**, with each cell's count shown. Process discovery/read races made seven trial CPU totals unavailable. Those trials remain successful for other checks; unavailable CPU is not zero. CPU percent uses observed process CPU seconds divided by elapsed wall time; 100% means one logical CPU. A measured zero means no ticks in this short interval, not proof of zero long-term CPU use. All final memory/process-count summaries have five readings per case, within the recorded descendant-tree scope.
+
+This specific run shows lower measured STUPID PSS and descendant counts in each case. Visible-fixture readiness favors Chrome for Testing in the fresh one/five-tab cases and STUPID in the other six cases. These observations are not general category wins: versions differ, the display is Xvfb, background pages are not all activated, and initial hidden viewport geometry differs. Power policy was `intel_pstate`/`powersave` with `power` preference and the battery was discharging at both run boundaries. Other user activity and background services were not controlled. RSS includes shared mappings repeatedly; it is not equivalent to PSS or total system memory consumption.
+
+The unexpectedly late visible-ready beacons in several STUPID fresh cases, relative to their completed-load beacons, warrant tracing visibility/layout timing. Retain the measurements rather than dropping slow samples. The zero-sized hidden viewport is also a concrete Phase 3 compatibility follow-up; correcting it requires a new before/after workload, not reinterpreting this baseline as the corrected product.
+
+This establishes a reproducible initial native baseline, not completion of all requested performance measurements. True OS-cold startup, trusted-UI readiness, fully activated many-tab memory, tab switching, Speedometer, GPU/power and authenticated public-site behavior remain unmeasured. The next phase is focused stability/recovery work; broader comparison remains part of the later competitive loop.
 
 ## Native measurement protocol
 
