@@ -1,0 +1,912 @@
+{
+  "schemaVersion": 1,
+  "startedAtUTC": "2026-10-03T05:01:53.817Z",
+  "status": "failed",
+  "options": {
+    "chrome": "/home/hessoruby/.cache/stupid-browser-engineering/chrome-for-testing/154.0.8037.92/chrome-linux64/chrome",
+    "stupid": "/home/hessoruby/stupid-harsh/stupid browser/release/phase2-baseline/linux-unpacked/stupid-browser",
+    "repetitions": 1,
+    "settleMs": 1000,
+    "sampleMs": 1000,
+    "tabs": [
+      1,
+      5
+    ],
+    "seed": "phase2-pilot-20261003",
+    "displayKind": "xvfb",
+    "output": "/home/hessoruby/stupid-harsh/stupid browser/benchmarks/phase2-native-pilot-20261003.json"
+  },
+  "methodology": {
+    "readiness": "Native spawn invocation to server receipt of first visible fixture beacon after DOM controls are installed and two requestAnimationFrame callbacks; includes beacon delivery overhead",
+    "allLoaded": "Native spawn invocation to server receipt of load-timeline beacons from every requested fixture tab; background tabs may be throttled",
+    "profileModes": {
+      "fresh": "Unique empty temporary profile",
+      "warm": "Unique temporary profile initialized by one separate one-tab priming launch, then reused once"
+    },
+    "osColdMeasured": false,
+    "profileCaches": "Fixture HTML is no-store; browser initialization caches may differ between modes; OS file cache is neither flushed nor controlled",
+    "processScope": "Owned browser root plus observed descendants; pre-detached helpers may be omitted. Snapshots are non-atomic; missing or unstable accounting is null with partial totals and issues retained",
+    "memory": "RSS sums count shared mappings in each process; PSS apportions shared mappings. Protected smaps remains protected",
+    "shutdown": "SIGTERM then bounded SIGKILL only for processes with recorded PID/starttime ownership, owned session membership, or exact temporary-profile crashpad database argument; signal shutdown may retain unclean-exit profile metadata",
+    "sandbox": "Every launch must provide renderer PID/starttime identity, separate user UID map, nested PID namespace, Seccomp2, and NoNewPrivs1",
+    "fixtureVersion": "native-local-form-list-v1",
+    "timeoutMs": 30000,
+    "idleIntervals": 3,
+    "ordering": "fnv1a32-mulberry32-fisher-yates-v1",
+    "summaryP95": "Nearest-rank; 5 trials make p95 equal the maximum",
+    "uncontrolledBackgroundUserProcesses": true
+  },
+  "unmeasured": [
+    "True OS-cold startup",
+    "Browser UI readiness",
+    "Speedometer3.1",
+    "Tab-switch latency",
+    "GPU memory",
+    "GPU utilization",
+    "Real website/network load performance",
+    "Authenticated/DRM compatibility"
+  ],
+  "environment": {
+    "platform": "linux",
+    "architecture": "x64",
+    "kernel": "7.2.4-arch1-2",
+    "hostnameRecorded": false,
+    "cpus": [
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 3755
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 3799
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 3600
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 400
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 3600
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 400
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 2841
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 2831
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 1794
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 2140
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 2399
+      },
+      {
+        "model": "13th Gen Intel(R) Core(TM) i5-13420H",
+        "speedMHz": 2419
+      }
+    ],
+    "logicalCpus": 12,
+    "totalMemoryBytes": 16439750656,
+    "nodeVersion": "v26.8.2",
+    "codeCommit": "3a10c1773b258761c257d19161680d633ed59015",
+    "workingTreeDirty": true,
+    "harnessSha256": {
+      "scripts/benchmark-native.mjs": "76cd8df9c91d592f9369d523c63badd99b0bcae1b5ca512cea087bc84b1b3e46",
+      "scripts/bench/fixture.mjs": "a6fd6ea639a6c34ace8e80c52cfc1a2eaa5562146bd6a2069f7975bbc3ee4cd7",
+      "scripts/bench/native-runtime.mjs": "68e448019f35ab1985900dcc66511f915f35ad1925f7ebb2619e6004fa03a797",
+      "scripts/bench/processes.ts": "2a14e9f317d5937f1fb3d1a65c56819602c253f567ee81fa4cb6aa567d7e7cad",
+      "scripts/bench/statistics.ts": "a19ae3c388f730dfb2864932a18452406bba5df7c3caad1ee6b1636492ea9884"
+    },
+    "display": ":125",
+    "waylandDisplay": null,
+    "sessionType": "x11",
+    "displayKindDeclaredByOperator": "xvfb",
+    "displayKindIndependentlyVerified": false,
+    "backgroundUserProcessesControlled": false,
+    "initialPasswordGate": "unconfigured; no human interaction",
+    "browsers": {
+      "chrome": {
+        "edition": "Google Chrome for Testing",
+        "reportedVersion": "154.0.8037.92",
+        "versionCommandOutput": "Google Chrome for Testing 154.0.8037.92",
+        "authenticityEstablishedByVersionString": false,
+        "executable": "/home/hessoruby/.cache/stupid-browser-engineering/chrome-for-testing/154.0.8037.92/chrome-linux64/chrome",
+        "sha256": "439f367a9a24dde467dca9c4e4c2feedd3266899c5a8e3eb17b68b05d4da9f5f"
+      },
+      "stupid": {
+        "edition": "Stupid Browser",
+        "productVersionFromSourceManifest": "0.1.0",
+        "executable": "/home/hessoruby/stupid-harsh/stupid browser/release/phase2-baseline/linux-unpacked/stupid-browser",
+        "sha256": "38cf604f51b4022a4ed6a5fd5422246d42c9e4ec38d00436d629a5f41ccd8dd4",
+        "appAsarSha256": "225ab768352aaf0e02de48b7fa6ab7774b7361f9dcbcf6d9a477410e7c0c03f6",
+        "electronVersionFromSourceManifest": "44.5.1",
+        "expectedChromiumVersionFromElectronRelease": "152.0.7977.130"
+      }
+    }
+  },
+  "order": [
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "chrome",
+        "profileMode": "warm",
+        "tabs": 5
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "stupid",
+        "profileMode": "warm",
+        "tabs": 1
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "chrome",
+        "profileMode": "warm",
+        "tabs": 1
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "stupid",
+        "profileMode": "fresh",
+        "tabs": 1
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "stupid",
+        "profileMode": "fresh",
+        "tabs": 5
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "stupid",
+        "profileMode": "warm",
+        "tabs": 5
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "chrome",
+        "profileMode": "fresh",
+        "tabs": 1
+      }
+    },
+    {
+      "repetition": 1,
+      "case": {
+        "browser": "chrome",
+        "profileMode": "fresh",
+        "tabs": 5
+      }
+    }
+  ],
+  "trials": [
+    {
+      "browser": "chrome",
+      "profileMode": "warm",
+      "tabs": 5,
+      "status": "failed",
+      "error": "Warm profile priming failed",
+      "processSamples": [],
+      "idleCpuPercent": null,
+      "id": 1,
+      "repetition": 1,
+      "priming": {
+        "browser": "chrome",
+        "tabs": 1,
+        "profileMode": "priming",
+        "status": "failed",
+        "launchToFirstVisibleFixtureReadyMs": 392.8709580000001,
+        "launchToAllFixtureTabsLoadedMs": 393.42207600000006,
+        "fixturePages": [
+          {
+            "tab": 0,
+            "stage": "loaded",
+            "receivedAtMonotonicMs": 923.600853,
+            "visibility": "visible",
+            "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+            "viewport": {
+              "width": 1200,
+              "height": 707
+            },
+            "clientNowMs": 132.20000000018626,
+            "navigation": {
+              "startTime": 0,
+              "duration": 129.5,
+              "fetchStart": 2.3999999999068677,
+              "domainLookupStart": 2.3999999999068677,
+              "domainLookupEnd": 2.3999999999068677,
+              "connectStart": 2.3999999999068677,
+              "secureConnectionStart": 0,
+              "connectEnd": 2.3999999999068677,
+              "requestStart": 80,
+              "responseStart": 82.89999999990687,
+              "responseEnd": 83.3000000002794,
+              "transferSize": 9547,
+              "encodedBodySize": 9247,
+              "decodedBodySize": 9247,
+              "domInteractive": 128.70000000018626,
+              "domContentLoadedEventStart": 128.70000000018626,
+              "domContentLoadedEventEnd": 128.70000000018626,
+              "domComplete": 129.39999999990687,
+              "loadEventStart": 129.39999999990687,
+              "loadEventEnd": 129.5
+            }
+          }
+        ],
+        "firstVisibleFixtureReady": {
+          "tab": 0,
+          "stage": "ready",
+          "receivedAtMonotonicMs": 923.049735,
+          "visibility": "visible",
+          "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",
+          "viewport": {
+            "width": 1200,
+            "height": 707
+          },
+          "clientNowMs": 130.5,
+          "navigation": {
+            "startTime": 0,
+            "duration": 129.5,
+            "fetchStart": 2.3999999999068677,
+            "domainLookupStart": 2.3999999999068677,
+            "domainLookupEnd": 2.3999999999068677,
+            "connectStart": 2.3999999999068677,
+            "secureConnectionStart": 0,
+            "connectEnd": 2.3999999999068677,
+            "requestStart": 80,
+            "responseStart": 82.89999999990687,
+            "responseEnd": 83.3000000002794,
+            "transferSize": 9547,
+            "encodedBodySize": 9247,
+            "decodedBodySize": 9247,
+            "domInteractive": 128.70000000018626,
+            "domContentLoadedEventStart": 128.70000000018626,
+            "domContentLoadedEventEnd": 128.70000000018626,
+            "domComplete": 129.39999999990687,
+            "loadEventStart": 129.39999999990687,
+            "loadEventEnd": 129.5
+          }
+        },
+        "processSamples": [
+          {
+            "rootPid": 136825,
+            "rootStartTimeTicks": 375916,
+            "processes": [
+              {
+                "pid": 136825,
+                "parentPid": 136783,
+                "startTimeTicks": 375916,
+                "cpuTicks": 52,
+                "rssBytes": 256790528,
+                "pssBytes": 124819456
+              },
+              {
+                "pid": 136833,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 88547328,
+                "pssBytes": 21084160
+              },
+              {
+                "pid": 136834,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 90685440,
+                "pssBytes": 14568448
+              },
+              {
+                "pid": 136836,
+                "parentPid": 136834,
+                "startTimeTicks": 375921,
+                "cpuTicks": 0,
+                "rssBytes": 26595328,
+                "pssBytes": 3451904
+              },
+              {
+                "pid": 136865,
+                "parentPid": 136833,
+                "startTimeTicks": 375927,
+                "cpuTicks": 10,
+                "rssBytes": 277487616,
+                "pssBytes": 116232192
+              },
+              {
+                "pid": 136866,
+                "parentPid": 136825,
+                "startTimeTicks": 375927,
+                "cpuTicks": 3,
+                "rssBytes": 138534912,
+                "pssBytes": 43874304
+              },
+              {
+                "pid": 136914,
+                "parentPid": 136836,
+                "startTimeTicks": 375935,
+                "cpuTicks": 0,
+                "rssBytes": 72364032,
+                "pssBytes": 10238976
+              },
+              {
+                "pid": 136944,
+                "parentPid": 136836,
+                "startTimeTicks": 375939,
+                "cpuTicks": 25,
+                "rssBytes": 194158592,
+                "pssBytes": 87664640
+              },
+              {
+                "pid": 136959,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 2,
+                "rssBytes": 96628736,
+                "pssBytes": 17693696
+              },
+              {
+                "pid": 136960,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 5,
+                "rssBytes": 147083264,
+                "pssBytes": 41692160
+              },
+              {
+                "pid": 136985,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 1,
+                "rssBytes": 117755904,
+                "pssBytes": 25435136
+              },
+              {
+                "pid": 136986,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 2,
+                "rssBytes": 117149696,
+                "pssBytes": 24955904
+              }
+            ],
+            "processCount": 12,
+            "rssBytes": 1623781376,
+            "pssBytes": 531710976,
+            "knownRssBytes": 1623781376,
+            "knownPssBytes": 531710976,
+            "cpuTicks": 104,
+            "liveCpuTicks": 104,
+            "cpuSeconds": 1.04,
+            "clockTicksPerSecond": 100,
+            "complete": true,
+            "completeness": {
+              "discovery": true,
+              "identity": true,
+              "memory": true,
+              "cpu": true
+            },
+            "issues": [],
+            "startedAtMonotonicMs": 939.307976,
+            "endedAtMonotonicMs": 957.278372,
+            "snapshotKind": "non-atomic",
+            "cpuAccounting": "observed-process-lifetime-lower-bound"
+          },
+          {
+            "rootPid": 136825,
+            "rootStartTimeTicks": 375916,
+            "processes": [
+              {
+                "pid": 136825,
+                "parentPid": 136783,
+                "startTimeTicks": 375916,
+                "cpuTicks": 65,
+                "rssBytes": 268607488,
+                "pssBytes": 133098496
+              },
+              {
+                "pid": 136833,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 88547328,
+                "pssBytes": 21080064
+              },
+              {
+                "pid": 136834,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 90685440,
+                "pssBytes": 14558208
+              },
+              {
+                "pid": 136836,
+                "parentPid": 136834,
+                "startTimeTicks": 375921,
+                "cpuTicks": 0,
+                "rssBytes": 26595328,
+                "pssBytes": 3451904
+              },
+              {
+                "pid": 136865,
+                "parentPid": 136833,
+                "startTimeTicks": 375927,
+                "cpuTicks": 16,
+                "rssBytes": 277909504,
+                "pssBytes": 116387840
+              },
+              {
+                "pid": 136866,
+                "parentPid": 136825,
+                "startTimeTicks": 375927,
+                "cpuTicks": 5,
+                "rssBytes": 143429632,
+                "pssBytes": 45997056
+              },
+              {
+                "pid": 136914,
+                "parentPid": 136836,
+                "startTimeTicks": 375935,
+                "cpuTicks": 0,
+                "rssBytes": 72364032,
+                "pssBytes": 10210304
+              },
+              {
+                "pid": 136944,
+                "parentPid": 136836,
+                "startTimeTicks": 375939,
+                "cpuTicks": 27,
+                "rssBytes": 193536000,
+                "pssBytes": 86834176
+              },
+              {
+                "pid": 136959,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 2,
+                "rssBytes": 96628736,
+                "pssBytes": 17662976
+              },
+              {
+                "pid": 136960,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 5,
+                "rssBytes": 147083264,
+                "pssBytes": 41569280
+              },
+              {
+                "pid": 136985,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 1,
+                "rssBytes": 117755904,
+                "pssBytes": 25341952
+              },
+              {
+                "pid": 136986,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 2,
+                "rssBytes": 117149696,
+                "pssBytes": 24906752
+              }
+            ],
+            "processCount": 12,
+            "rssBytes": null,
+            "pssBytes": null,
+            "knownRssBytes": 1640292352,
+            "knownPssBytes": 541099008,
+            "cpuTicks": 127,
+            "liveCpuTicks": 127,
+            "cpuSeconds": 1.27,
+            "clockTicksPerSecond": 100,
+            "complete": false,
+            "completeness": {
+              "discovery": false,
+              "identity": true,
+              "memory": false,
+              "cpu": false
+            },
+            "issues": [
+              {
+                "pid": 137041,
+                "stage": "discovery",
+                "code": "ENOENT"
+              },
+              {
+                "pid": 137042,
+                "stage": "discovery",
+                "code": "ENOENT"
+              },
+              {
+                "pid": 137043,
+                "stage": "discovery",
+                "code": "ENOENT"
+              },
+              {
+                "pid": 137044,
+                "stage": "discovery",
+                "code": "ENOENT"
+              },
+              {
+                "pid": 137045,
+                "stage": "discovery",
+                "code": "ENOENT"
+              }
+            ],
+            "startedAtMonotonicMs": 1209.425503,
+            "endedAtMonotonicMs": 1241.263433,
+            "snapshotKind": "non-atomic",
+            "cpuAccounting": "observed-process-lifetime-lower-bound"
+          },
+          {
+            "rootPid": 136825,
+            "rootStartTimeTicks": 375916,
+            "processes": [
+              {
+                "pid": 136825,
+                "parentPid": 136783,
+                "startTimeTicks": 375916,
+                "cpuTicks": 67,
+                "rssBytes": 270127104,
+                "pssBytes": 133947392
+              },
+              {
+                "pid": 136833,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 88547328,
+                "pssBytes": 21079040
+              },
+              {
+                "pid": 136834,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 90685440,
+                "pssBytes": 14546944
+              },
+              {
+                "pid": 136836,
+                "parentPid": 136834,
+                "startTimeTicks": 375921,
+                "cpuTicks": 0,
+                "rssBytes": 26857472,
+                "pssBytes": 3523584
+              },
+              {
+                "pid": 136865,
+                "parentPid": 136833,
+                "startTimeTicks": 375927,
+                "cpuTicks": 16,
+                "rssBytes": 277909504,
+                "pssBytes": 116353024
+              },
+              {
+                "pid": 136866,
+                "parentPid": 136825,
+                "startTimeTicks": 375927,
+                "cpuTicks": 8,
+                "rssBytes": 146636800,
+                "pssBytes": 47504384
+              },
+              {
+                "pid": 136914,
+                "parentPid": 136836,
+                "startTimeTicks": 375935,
+                "cpuTicks": 0,
+                "rssBytes": 72364032,
+                "pssBytes": 10194944
+              },
+              {
+                "pid": 136944,
+                "parentPid": 136836,
+                "startTimeTicks": 375939,
+                "cpuTicks": 29,
+                "rssBytes": 195100672,
+                "pssBytes": 88203264
+              },
+              {
+                "pid": 136959,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 2,
+                "rssBytes": 96628736,
+                "pssBytes": 17642496
+              },
+              {
+                "pid": 136960,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 5,
+                "rssBytes": 147218432,
+                "pssBytes": 41509888
+              },
+              {
+                "pid": 136985,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 1,
+                "rssBytes": 117760000,
+                "pssBytes": 25312256
+              },
+              {
+                "pid": 136986,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 2,
+                "rssBytes": 117149696,
+                "pssBytes": 24909824
+              }
+            ],
+            "processCount": 12,
+            "rssBytes": 1646985216,
+            "pssBytes": 544727040,
+            "knownRssBytes": 1646985216,
+            "knownPssBytes": 544727040,
+            "cpuTicks": 134,
+            "liveCpuTicks": 134,
+            "cpuSeconds": 1.34,
+            "clockTicksPerSecond": 100,
+            "complete": true,
+            "completeness": {
+              "discovery": true,
+              "identity": true,
+              "memory": true,
+              "cpu": true
+            },
+            "issues": [],
+            "startedAtMonotonicMs": 1492.859113,
+            "endedAtMonotonicMs": 1525.56408,
+            "snapshotKind": "non-atomic",
+            "cpuAccounting": "observed-process-lifetime-lower-bound"
+          },
+          {
+            "rootPid": 136825,
+            "rootStartTimeTicks": 375916,
+            "processes": [
+              {
+                "pid": 136825,
+                "parentPid": 136783,
+                "startTimeTicks": 375916,
+                "cpuTicks": 70,
+                "rssBytes": 273252352,
+                "pssBytes": 136864768
+              },
+              {
+                "pid": 136833,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 88547328,
+                "pssBytes": 21070848
+              },
+              {
+                "pid": 136834,
+                "parentPid": 136825,
+                "startTimeTicks": 375918,
+                "cpuTicks": 2,
+                "rssBytes": 90685440,
+                "pssBytes": 14546944
+              },
+              {
+                "pid": 136836,
+                "parentPid": 136834,
+                "startTimeTicks": 375921,
+                "cpuTicks": 0,
+                "rssBytes": 26857472,
+                "pssBytes": 3523584
+              },
+              {
+                "pid": 136865,
+                "parentPid": 136833,
+                "startTimeTicks": 375927,
+                "cpuTicks": 16,
+                "rssBytes": 277909504,
+                "pssBytes": 116348928
+              },
+              {
+                "pid": 136866,
+                "parentPid": 136825,
+                "startTimeTicks": 375927,
+                "cpuTicks": 12,
+                "rssBytes": 148148224,
+                "pssBytes": 48762880
+              },
+              {
+                "pid": 136914,
+                "parentPid": 136836,
+                "startTimeTicks": 375935,
+                "cpuTicks": 0,
+                "rssBytes": 72364032,
+                "pssBytes": 10194944
+              },
+              {
+                "pid": 136944,
+                "parentPid": 136836,
+                "startTimeTicks": 375939,
+                "cpuTicks": 29,
+                "rssBytes": 195100672,
+                "pssBytes": 88147968
+              },
+              {
+                "pid": 136959,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 2,
+                "rssBytes": 96694272,
+                "pssBytes": 17655808
+              },
+              {
+                "pid": 136960,
+                "parentPid": 136836,
+                "startTimeTicks": 375942,
+                "cpuTicks": 5,
+                "rssBytes": 147218432,
+                "pssBytes": 41468928
+              },
+              {
+                "pid": 136985,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 1,
+                "rssBytes": 117825536,
+                "pssBytes": 25325568
+              },
+              {
+                "pid": 136986,
+                "parentPid": 136836,
+                "startTimeTicks": 375945,
+                "cpuTicks": 2,
+                "rssBytes": 117215232,
+                "pssBytes": 24923136
+              }
+            ],
+            "processCount": 12,
+            "rssBytes": 1651818496,
+            "pssBytes": 548834304,
+            "knownRssBytes": 1651818496,
+            "knownPssBytes": 548834304,
+            "cpuTicks": 141,
+            "liveCpuTicks": 141,
+            "cpuSeconds": 1.41,
+            "clockTicksPerSecond": 100,
+            "complete": true,
+            "completeness": {
+              "discovery": true,
+              "identity": true,
+              "memory": true,
+              "cpu": true
+            },
+            "issues": [],
+            "startedAtMonotonicMs": 1779.111683,
+            "endedAtMonotonicMs": 1803.822493,
+            "snapshotKind": "non-atomic",
+            "cpuAccounting": "observed-process-lifetime-lower-bound"
+          }
+        ],
+        "idleCpuIntervals": [],
+        "idleCpuPercent": null,
+        "sandbox": {
+          "verified": false,
+          "status": "unavailable",
+          "renderers": [],
+          "issues": [],
+          "processDiscoveryComplete": true,
+          "processIdentityComplete": true
+        },
+        "stderr": "",
+        "chromiumVersionsObservedInUserAgent": [
+          "154.0.0.0"
+        ],
+        "electronVersionsObservedInUserAgent": [],
+        "sandboxProofAttempts": [
+          {
+            "verified": false,
+            "status": "unavailable",
+            "renderers": [],
+            "issues": [],
+            "processDiscoveryComplete": true,
+            "processIdentityComplete": true
+          },
+          {
+            "verified": false,
+            "status": "incomplete",
+            "renderers": [],
+            "issues": [],
+            "processDiscoveryComplete": false,
+            "processIdentityComplete": true
+          },
+          {
+            "verified": false,
+            "status": "unavailable",
+            "renderers": [],
+            "issues": [],
+            "processDiscoveryComplete": true,
+            "processIdentityComplete": true
+          },
+          {
+            "verified": false,
+            "status": "unavailable",
+            "renderers": [],
+            "issues": [],
+            "processDiscoveryComplete": true,
+            "processIdentityComplete": true
+          }
+        ],
+        "error": "Renderer namespace/seccomp sandbox proof is unavailable",
+        "childExitBeforeCleanup": null,
+        "trialElapsedIncludingCleanupMs": 1352.9787820000001
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "case": "chrome/warm/5",
+      "attempted": 1,
+      "failed": 1,
+      "launchToFirstVisibleFixtureReadyMs": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "launchToAllFixtureTabsLoadedMs": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "descendantTreeProcessCount": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "observedProcessCountLowerBound": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "descendantTreeRssBytes": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "descendantTreePssBytes": {
+        "measuredTrials": 0,
+        "summary": null
+      },
+      "idleCpuPercent": {
+        "measuredTrials": 0,
+        "summary": null
+      }
+    }
+  ],
+  "error": "Stopping run after cleanup or sandbox evidence failure",
+  "finalizationErrors": [],
+  "ownedProcessCleanupIncomplete": false,
+  "temporaryProfilesRemoved": true,
+  "finishedAtUTC": "2026-10-03T05:01:55.625Z"
+}

@@ -63,22 +63,32 @@ The disposable benchmark profile has no configured passcode; human entry time is
 
 ## Incremental phases and exact module seams
 
+Phase 1 remains complete. The requested startup/profile correction is committed as `3a10c17`: 48px bold literal stars and durable authenticated profile selection until logout, with the startup gate preserved. Profile, gate, normal restart/logout and persistent-cookie isolation checks pass. The installed archive passes eight production checks. The current tree passes typecheck/build, 121 unit tests, 22 real-desktop workflow groups, 12 security groups, six tab groups, ten blocker groups, recording, video/progress, profiles/lock and 30 internal-page layouts plus blocker bounds. These updates do not implement a website-password vault or change the browser's main appearance.
+
+Phase 2 native tooling is implemented and its eight-case pilot passes. Earlier pilot failures remain in `benchmarks/`; their causes and measurement limits are recorded in [CHROME_COMPARISON.md](CHROME_COMPARISON.md). The repeated baseline remains the next action at this checkpoint. No dependency versions or licenses changed.
+
 Each phase ends with build, disposable-profile runtime tests, regressions fixed, documentation and a commit. Performance claims require raw repeated measurements. Later phases are proposals, not implemented capabilities.
 
 | Phase | Work | Existing files / new module seams |
 |---|---|---|
 | 1 | Audit, preserve security baseline, fix concrete lifecycle/privacy defects, regression tests | `main.ts`, `application.ts`, `permissions/manager.ts`, `downloads/manager.ts`, `recordings/manager.ts`, `recordings/tab-recorder.ts`, `blocker/manager.ts`, `tabs/tab.ts`, `storage/store.ts`; corresponding tests and smoke scripts. Recording preparation/close/quit ownership is covered by `tests/recording-manager-lifecycle.test.ts`, with native cancellation/finalization cases in `tests/recorder-lifecycle.test.ts`. No renderer/style changes. |
-| 2 | Reproducible same-machine Chrome baseline | `scripts/blocker-benchmark.mjs` as a limited reference; a separate benchmark runner, `benchmarks/`, `docs/CHROME_COMPARISON.md`. Dedicated profiles, randomized repeated trials, medians and raw data. Requires legitimate Chrome installation. |
+| 2 | Reproducible same-machine Chrome baseline | `scripts/benchmark-native.mjs`, `scripts/bench/`, benchmark tests, `benchmarks/`, `docs/CHROME_COMPARISON.md`. Native launches, disposable profiles, seeded repeated trials, process identity/sandbox checks, medians and raw failures. Official Chrome for Testing is available separately from the project. |
 | 3 | Recovery and stability | `tabs/tab.ts`, `windows/browser-window.ts`, `storage/files.ts`, `store.ts`, downloads and lifecycle tests; sustained crash/restart/save-failure tests. |
 | 4 | Secure local credential vault | New `main/passwords/`; OS-provider capability checks, exact-origin credential matching, narrowly scoped IPC and internal page. Linux `basic_text` must not be accepted as protected vault storage. Design an isolated form bridge before autofill. |
-| 5 | Supported extensions | New `main/extensions/`, profile metadata, persistent-session attachment in `application.ts`, narrowly scoped URL policy and internal page. Audit the interaction with the existing webRequest listener. See [EXTENSION_COMPATIBILITY.md](EXTENSION_COMPATIBILITY.md). |
-| 6 | Malicious-site protection | New `main/safe-browsing/`, navigation/redirect/download gates and warning page. Provider terms, freshness, privacy and credentials must be decided first; blocker malware lists are not a full reputation service. |
-| 7 | Measured startup/memory optimization | `main.ts`, `application.ts`, `tabs/`, state dispatch and persistence. Profile startup and resident memory before deferring initialization or changing serialization. Preserve sandbox and Site Isolation. |
-| 8 | Optional own account/encrypted sync | New `main/sync/`, versioned data/conflicts/deletion handling; own backend and explicit consent. No Google private Chrome Sync APIs. Password sync requires separately reviewed portable end-to-end encryption and recovery. |
-| 9 | Lawful DRM investigation | New `main/media/` provider/capability diagnostics and packaging adapter only after licensed vendor/runtime selection. No Chrome-extracted CDMs. Protected playback must actually pass before declaring support. |
-| 10 | Compatibility and final benchmarks | Extend disposable local capability fixtures plus opt-in real-site matrix; authenticated flows require test accounts. Re-run Phase 2 methodology and publish actual outcomes. |
+| 5 | Separately reviewed autofill/generator | Isolated form controller and credential-service boundary; exact top/frame/form origins, gestures and malicious-form tests. No privileged remote preload or blanket credential IPC. |
+| 6 | Supported extensions | New `main/extensions/`, profile metadata, persistent-session attachment in `application.ts`, narrowly scoped URL policy and internal page. Audit the interaction with the existing webRequest listener. See [EXTENSION_COMPATIBILITY.md](EXTENSION_COMPATIBILITY.md). |
+| 7 | Malicious-site protection | New `main/safe-browsing/`, navigation/redirect/download gates and warning page. Provider terms, freshness, privacy and credentials must be decided first; blocker malware lists are not a full reputation service. |
+| 8 | Configuration foundation | Schema/versioned configuration, settings and command registries; safe migration/import/reset, with core security boundaries excluded from customization. |
+| 9 | Themes/CSS/layout | Theme/layout/shortcut managers and Safe Mode; retain simple defaults and keep styling separate from website privileges. |
+| 10 | Permission-based browser mods | Versioned mod API and isolated execution; no implicit filesystem, shell, vault or arbitrary IPC grants. |
+| 11 | Measured startup/memory optimization | `main.ts`, `application.ts`, `tabs/`, state dispatch and persistence. Profile startup and resident memory before deferring initialization or changing serialization. Preserve sandbox and Site Isolation. |
+| 12 | Optional encrypted sync | New `main/sync/`, versioned data/conflicts/deletion handling; own or self-hosted backend and explicit consent. No Google private Chrome Sync APIs. Password sync requires separately reviewed end-to-end encryption and recovery. |
+| 13 | Secure releases/updates | Platform-specific updater, signing, integrity, anti-downgrade and rollback design; CI, provenance, SBOM and release checklist. No arbitrary unsigned code execution. |
+| 14 | Lawful DRM investigation | New `main/media/` provider/capability diagnostics and packaging adapter only after licensed vendor/runtime selection. No Chrome-extracted CDMs. Protected playback must actually pass before declaring support. |
+| 15 | Cross-platform hardening | Dedicated Windows/macOS installers, signing, key storage, media, permissions, profiles, default-browser and update validation. Linux evidence is insufficient for these platforms. |
+| 16 | Compatibility and competitive loop | Extend disposable capability fixtures plus opt-in real-site matrix; authenticated flows require test accounts. Repeat measured comparisons and retain earlier results. |
 
-Secure updates are a release prerequisite alongside these phases: platform-specific updater, signed/verified artifacts, HTTPS metadata, rollback design and release CI. No hidden account requirement, analytics, or new toolbar controls are proposed by Phase 1.
+This table follows the latest sixteen-phase master roadmap. Phase 1 remains complete; subsequent rows do not advertise implemented features. Secure updates remain a release prerequisite. The existing MIT license is unchanged; public-repository/community-policy work and any license change need an explicit licensing decision rather than an automatic rewrite.
 
 ## Chrome gaps and legitimate limits
 

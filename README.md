@@ -258,6 +258,23 @@ node scripts/youtube-browser-smoke.mjs
 
 Verification output stays in `test-results/`. Recording automation captures a local fixture in its own tab and checks saved dimensions, pixel colors and complete video decoding.
 
+## Native benchmarks
+
+Use an official Google Chrome or Google Chrome for Testing binary obtained from its publisher. The runner rejects a Chromium product label, uses disposable profiles and launches the packaged browser without Playwright or a debugging port:
+
+```bash
+npm run pack
+SB_CHROME_BIN=/path/to/official/chrome
+node --import tsx scripts/benchmark-native.mjs \
+  --chrome "$SB_CHROME_BIN" \
+  --stupid release/linux-unpacked/stupid-browser \
+  --repetitions 5 --tabs 1,5,10,20 \
+  --display-kind desktop \
+  --output benchmarks/native-results.json
+```
+
+Run in a graphical, non-root Linux session with a quiet desktop. Use `--display-kind xvfb` for a virtual display; the declaration and actual environment are retained. Raw trials include fixture readiness, process-tree RSS/PSS, CPU, sandbox evidence, failures and code/binary hashes. Protected or incomplete measurements stay unavailable. A fresh profile is not an OS-cold start, and a visible fixture is not proof of browser-UI startup or general web performance. See [CHROME_COMPARISON.md](docs/CHROME_COMPARISON.md) for results and limitations.
+
 ## Troubleshooting
 
 **Blank or absent window:** run `npm run dev` in a graphical user session and inspect terminal errors. Remove an inherited `ELECTRON_RUN_AS_NODE` environment variable. Verify the display variables and sandbox support. Never solve this by adding `--no-sandbox`.
