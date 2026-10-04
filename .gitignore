@@ -2,5 +2,15 @@ node_modules/
 dist/
 release/
 test-results/
+/benchmarks/
 .test-profile*/
 *.log
+/.codex/
+/.agents/
+/.claude/
+/.cursor/
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/WORK_LOG.md
+/docs/WORK_LOG.md

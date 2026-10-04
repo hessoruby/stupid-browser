@@ -32,28 +32,19 @@ Scriptlets, arbitrary JavaScript, HTML rewrites, resource redirects, parameter r
 
 Cache metadata, hashes, engine versions and serialized integrity are checked. Files use atomic mode-600 replacement in a mode-700 profile directory. Network, validation and compilation failures retain active rules and their last successful timestamp. Abrupt failure during a multi-file cache update can leave individual valid cache generations with different dates; restart validates each cache independently and recompiles invalid/missing selections. This is not a signed filter distribution channel: HTTPS, bounded parsing and restricted supported syntax reduce exposure, but trust in maintainers and the engine remains necessary.
 
-## Measured impact
+## Benchmarking
 
-Earlier development measurements on this Arch Linux machine used disposable profiles and sequential launches. The fresh-profile sample does not establish OS-cold startup. Current Phase 1 raw measurements and methodology limits are recorded in [BROWSER_AUDIT.md](BROWSER_AUDIT.md) and [phase1-baseline.json](../benchmarks/phase1-baseline.json); different desktop load/display conditions can change results.
+Run `npm run bench:blocker` in a graphical session to compare OFF/BALANCED with disposable profiles and sequential launches. The tool records startup and process-memory snapshots, synthetic page-load time, rule decoding and request-matching timings including URL parsing.
 
-| Measurement | OFF | BALANCED |
-| --- | ---: | ---: |
-| First fresh-profile launch to trusted UI | 1,151 ms | 1,023 ms |
-| Median of three cached startups | 915 ms | 971 ms |
-| Median browser-process working set | 281.0 MiB | 299.8 MiB |
-| Synthetic page load | 343 ms | 142 ms |
+The launcher uses Playwright, so its startup samples do not describe stock production launches. A fresh profile is not an OS-cold start. Process working-set snapshots include native allocations and do not establish stabilized, all-browser idle memory. Desktop load and display conditions can change results.
 
-The synthetic page contains one filter-listed ad script with an intentional 200 ms server delay. It demonstrates avoiding that request, not a general website speed guarantee. Browser-process working set includes native allocations and is noisy; GPU/utility/renderer values are recorded separately. The default serialized engine is 3.85 MiB. Node-side decode took 46.33 ms with an approximate 5.84 MiB heap increase. After warm-up, 10,000 match timings including URL parsing measured 9.39 µs median, 17.03 µs p95 and 29.95 µs p99. Cold OFF startup compiles its initial empty selection, while BALANCED uses the bundled compiled default.
-
-Reproduce with `npm run bench:blocker`. Detailed local results are in the ignored `test-results/blocker/performance.json`. These observations do not establish a universal speedup or fixed RAM overhead.
+The synthetic page contains one filter-listed ad script with an intentional 200 ms server delay. It demonstrates avoiding that request, not a general website speed guarantee. Use the [native benchmark workflow](../README.md#native-benchmarks) for packaged-launch comparisons. Neither tool establishes a universal speedup or fixed RAM overhead without a suitable repeated workload.
 
 ## Verification
 
 `npm test` includes list matching, modes, third-party behavior, cross-list exceptions, safe cosmetics, corrupt downloads, cache integrity, update failure retention, restart reuse, IDNs, public suffixes, local development and strict IPC schemas.
 
 `npm run test:blocker` runs real Electron requests and verifies that ad and tracker requests never reach the fixture server, ordinary scripts still execute, counters/reset/panel controls work, private/temp exceptions do not leak, STRICT compiles, list switches work, localhost is untouched, file downloads succeed, and an OAuth opener remains usable. `PIXEL_TEST_FILTER_UPDATE=1 npm run test:blocker` additionally clicks the settings update button against the maintained live lists, then checks filtering and restart cache reuse.
-
-The full browser, security, tab/sleep, profile, recording, video and favicon suites were also run with temporary profiles. Public Google, YouTube, GitHub, Reddit, Wikipedia, Gmail, Discord, ChatGPT and Vercel landing pages loaded over HTTPS. Real account authentication, payments and protected playback were not verified.
 
 ## Limitations
 

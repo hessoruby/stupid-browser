@@ -126,7 +126,7 @@ External URLs open a tab in an existing normal window. If only private windows e
 
 ## Features
 
-- Native ad/tracker blocking with EasyList and EasyPrivacy, BALANCED/STRICT/OFF modes, a toolbar shield, per-site exceptions and cached filter updates. Private/temp exceptions remain temporary. Details and measured overhead: [blocker documentation](docs/BLOCKER.md).
+- Native ad/tracker blocking with EasyList and EasyPrivacy, BALANCED/STRICT/OFF modes, a toolbar shield, per-site exceptions and cached filter updates. Private/temp exceptions remain temporary. Details: [blocker documentation](docs/BLOCKER.md).
 - Permanent named profiles with password-checked deletion. A locally configured startup lock opens a white masked password screen and exits after three failed attempts. The passcode hash lives only in local user data; it is never distributed with the application. Profile files are not encrypted at rest.
 - Separate sandboxed Chromium web contents per tab; multiple normal/private windows.
 - Back, forward, reload, hard reload, stop, home and URL/search navigation.
@@ -172,7 +172,7 @@ These routes render locally inside the trusted browser shell. Remote websites ne
 
 ## Architecture and data
 
-The current architecture, verified defects and incremental Chrome-gap roadmap are recorded in [BROWSER_AUDIT.md](docs/BROWSER_AUDIT.md). See [SECURITY_MODEL.md](docs/SECURITY_MODEL.md), [EXTENSION_COMPATIBILITY.md](docs/EXTENSION_COMPATIBILITY.md) and [CHROME_COMPARISON.md](docs/CHROME_COMPARISON.md) for trust boundaries, researched API limits and measurement status. Future capabilities described there are not presented as implemented features.
+See the [security model](docs/SECURITY_MODEL.md) for trust boundaries, profile access controls and privacy limits, and [release security](docs/RELEASE_SECURITY.md) for packaging and distribution requirements.
 
 `src/main/` owns native windows, tab views, sessions, persistence, downloads, permissions, Linux registration and IPC. `src/preload/` exposes only a typed browser action bridge to the trusted UI. `src/renderer/` owns the chrome and local page modules. `src/shared/` defines the contract, URL policy and IPC validators. `scripts/` contains build, installation, packaging support and runtime verification. `assets/` contains the original artwork and desktop template.
 
@@ -261,7 +261,7 @@ npm run test:video -- --youtube
 node scripts/youtube-browser-smoke.mjs
 ```
 
-Verification output stays in `test-results/`. Recording automation captures a local fixture in its own tab and checks saved dimensions, pixel colors and complete video decoding.
+Recording automation captures a local fixture in its own tab and checks saved dimensions, pixel colors and complete video decoding.
 
 The viewport suite checks background-page initialization, native popup adoption, Temp conversion and sleep/wake. The native focus check uses a dedicated Linux X11 display, Python 3 and system libX11/libXtst to verify actual keyboard delivery without Playwright or CDP. The bounded stress suite repeats tab creation, replacement, crash recovery and cleanup with disposable profiles. Run graphical suites sequentially; these checks do not establish long-duration or cross-platform reliability.
 
@@ -277,10 +277,10 @@ node --import tsx scripts/benchmark-native.mjs \
   --stupid release/linux-unpacked/stupid-browser \
   --repetitions 5 --tabs 1,5,10,20 \
   --display-kind desktop \
-  --output benchmarks/native-results.json
+  --output "$HOME/.local/state/stupid-browser-work/native-results.json"
 ```
 
-Run in a graphical, non-root Linux session with a quiet desktop. Use `--display-kind xvfb` for a virtual display; the declaration and actual environment are retained. Raw trials include fixture readiness, process-tree RSS/PSS, CPU, sandbox evidence, failures and code/binary hashes. Protected or incomplete measurements stay unavailable. A fresh profile is not an OS-cold start, and a visible fixture is not proof of browser-UI startup or general web performance. See [CHROME_COMPARISON.md](docs/CHROME_COMPARISON.md) for results and limitations.
+Run in a graphical, non-root Linux session with a quiet desktop. Use `--display-kind xvfb` for a virtual display; the declaration and actual environment are retained. Raw trials include fixture readiness, process-tree RSS/PSS, CPU, sandbox evidence, failures and code/binary hashes. Reports also contain local paths and machine metadata; the example stores them outside the checkout. Protected or incomplete measurements stay unavailable. A fresh profile is not an OS-cold start, and a visible fixture is not proof of browser-UI startup or general web performance. Different browser versions, display setups and background workloads limit comparisons; no general performance winner is established.
 
 ## Troubleshooting
 
