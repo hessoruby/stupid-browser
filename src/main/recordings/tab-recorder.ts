@@ -4,6 +4,8 @@ import type { NativeImage } from "electron";
 import type { PixelWindow } from "../windows/browser-window";
 import type { Tab } from "../tabs/tab";
 import { internalPage } from "../../shared/urls";
+import type { RecordingFrame } from "../../shared/types";
+import { resolveVideoTool } from "../downloads/helper-paths.mjs";
 interface Job {
   owner: PixelWindow;
   tab: Tab;
@@ -14,11 +16,82 @@ interface Job {
   wc?: Electron.WebContents;
   done?: Promise<void>;
   stopping: boolean;
+  encoder?: string;
+  chromiumStop?: () => Promise<void>;
+  capturing?: boolean;
+  capturedAt?: number;
+  size?: { width: number; height: number };
+  destroyed?: () => void;
+  windowClose?: () => void;
 }
 export class TabRecorder {
   private jobs = new Map<string, Job>();
-  reserve(owner: PixelWindow, tab: Tab, id: string, path: string): void {
-    this.jobs.set(id, { owner, tab, id, path, stopping: false });
+  availableEncoder(): string | undefined {
+    return resolveVideoTool("ffmpeg");
+  }
+  reserve(owner: PixelWindow, tab: Tab, id: string, path: string, encoder = "ffmpeg"): void {
+    this.jobs.set(id, { owner, tab, id, path, encoder, stopping: false });
+  }
+  reserveChromium(owner: PixelWindow, tab: Tab, id: string, path: string, stop: () => Promise<void>): void {
+    const job: Job = { owner, tab, id, path, chromiumStop: stop, stopping: false };
+    job.destroyed = () => { void this.stop(owner, id).catch(() => {}); };
+    job.windowClose = job.destroyed;
+    tab.contents.once("destroyed", job.destroyed);
+    owner.window.on("close", job.windowClose);
+    this.jobs.set(id, job);
+  }
+  isChromium(id: string): boolean {
+    return !!this.jobs.get(id)?.chromiumStop;
+  }
+  releaseChromium(owner: PixelWindow, id: string): void {
+    const job = this.jobs.get(id);
+    if (!job || job.owner !== owner || !job.chromiumStop) return;
+    if (job.destroyed) job.tab.contents.removeListener("destroyed", job.destroyed);
+    if (job.windowClose) owner.window.removeListener("close", job.windowClose);
+    this.jobs.delete(id);
+  }
+  validateChromium(owner: PixelWindow, id: string): void {
+    const job = this.jobs.get(id);
+    if (!job || job.owner !== owner || !job.chromiumStop || job.stopping ||
+        owner.recording.id !== id || !["starting", "recording"].includes(owner.recording.phase) ||
+        owner.active !== job.tab || owner.recordingClosing || owner.disposing ||
+        owner.window.isDestroyed() || job.tab.contents.isDestroyed())
+      throw new Error("Recording has expired or the selected tab changed.");
+  }
+  private crop(owner: PixelWindow): Electron.Rectangle {
+    const [width, height] = owner.window.getContentSize();
+    const top = owner.window.isFullScreen() ? owner.top : Math.min(owner.top, height - 80);
+    return { x: 0, y: Math.max(0, Math.round(top)), width, height: Math.max(1, height - Math.round(top)) };
+  }
+  async frame(owner: PixelWindow, id: string): Promise<RecordingFrame | undefined> {
+    this.validateChromium(owner, id);
+    const job = this.jobs.get(id)!;
+    if (job.capturing) throw new Error("A recording frame capture is already pending.");
+    if (job.capturedAt !== undefined && Date.now() - job.capturedAt < 65) return;
+    job.capturing = true;
+    job.capturedAt = Date.now();
+    try {
+      const local = !!internalPage(job.tab.state.url);
+      const wc = local ? owner.window.webContents : job.tab.contents;
+      if (wc.isDestroyed()) throw new Error("Recording content is unavailable.");
+      const image = await wc.capturePage(local ? this.crop(owner) : undefined);
+      this.validateChromium(owner, id);
+      if (local !== !!internalPage(job.tab.state.url)) throw new Error("The recorded tab changed before its frame arrived.");
+      if (image.isEmpty()) throw new Error("The current tab has no visible frame to record.");
+      if (!job.size) {
+        const size = image.getSize();
+        if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width < 1 || size.height < 1)
+          throw new Error("The current tab has invalid frame dimensions.");
+        const scale = Math.min(1, 1920 / size.width, 1080 / size.height);
+        job.size = { width: Math.max(2, Math.floor(size.width * scale / 2) * 2), height: Math.max(2, Math.floor(size.height * scale / 2) * 2) };
+      }
+      const data = image.resize(job.size).toPNG({ scaleFactor: 1 });
+      if (!data.byteLength || data.byteLength > 12 * 1024 * 1024)
+        throw new Error("The captured tab frame exceeds the recording limit.");
+      return { ...job.size, data: new Uint8Array(data) };
+    } finally {
+      job.capturing = false;
+    }
   }
   has(id: string): boolean {
     return this.jobs.has(id);
@@ -35,7 +108,7 @@ export class TabRecorder {
   }
   async start(owner: PixelWindow, id: string): Promise<void> {
     const job = this.jobs.get(id);
-    if (!job || job.owner !== owner || owner.recording.phase !== "starting" || owner.recording.id !== id)
+    if (!job || job.owner !== owner || job.chromiumStop || owner.recording.phase !== "starting" || owner.recording.id !== id)
       throw new Error("Recording start has expired.");
     const local = !!internalPage(job.tab.state.url);
     const wc = (job.wc = local ? owner.window.webContents : job.tab.contents);
@@ -72,7 +145,7 @@ export class TabRecorder {
       if (cancelled())
         throw new Error("Recording start has expired.");
       const child = (job.child = spawn(
-        "ffmpeg",
+        job.encoder || "ffmpeg",
         [
           "-hide_banner",
           "-loglevel",
@@ -208,6 +281,11 @@ export class TabRecorder {
     if (owner.recording.id === id) {
       owner.recording.phase = "saving";
       owner.changed();
+    }
+    if (job.chromiumStop) {
+      job.done = job.chromiumStop();
+      await job.done;
+      return;
     }
     if (job.child) {
       await this.stopChild(job);

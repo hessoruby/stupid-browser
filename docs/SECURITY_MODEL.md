@@ -39,3 +39,9 @@ An authenticated profile remains selected across ordinary restart until explicit
 Private/Temp isolation cannot remove files explicitly downloaded by the user, defeat a hostile OS or guarantee anonymity from a website/network. Tests validate specified boundaries, not the absence of every vulnerability. Current distributions are unsigned testing previews; sustained reliability and real-account compatibility require further validation. See [release security](RELEASE_SECURITY.md) for distribution limits.
 
 References: [Electron security](https://www.electronjs.org/docs/latest/tutorial/security), [sandbox](https://www.electronjs.org/docs/latest/tutorial/sandbox), [session](https://www.electronjs.org/docs/latest/api/session), [safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage), [client certificate selection](https://www.electronjs.org/docs/latest/api/app#event-select-client-certificate).
+
+## Recording and optional media tools
+
+Current-tab snapshots are available only through authenticated trusted-shell IPC. The main process selects the active recording tab; callers cannot supply a WebContents ID, URL, rectangle or arbitrary filesystem path. Frame capture is serialized, rate-limited and bounded to 1920 × 1080 with a 12 MiB image limit. Chromium video chunks stream to owner-bound recording files; no new website preload or media permission bypass is introduced. Native FFmpeg recording remains available when installed.
+
+Windows helper setup downloads fixed vendor assets with pinned hashes, size limits, approved HTTPS redirects and bounded archive extraction. Activation occurs only after all tools validate. Helper executables remain a separate native-code supply-chain risk.

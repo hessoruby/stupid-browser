@@ -2,9 +2,9 @@
 
 ## Current preview distribution
 
-The [download page](https://www.hessoruby.in/stupid-browser) links to preview binaries, notices and checksums in the separate public [release repository](https://github.com/hessoruby/stupid-browser-downloads/releases/tag/v0.1.0-preview.20261003.1). Personal profiles, credentials, test fixtures and logs are excluded from distribution.
+The [download page](https://www.hessoruby.in/stupid-browser) links to preview binaries, notices and checksums in the separate public [release repository](https://github.com/hessoruby/stupid-browser-downloads/releases/tag/v0.1.1-preview.20261004.1). Personal profiles, credentials, test fixtures and logs are excluded from distribution.
 
-Version 0.1.0 targets Linux x86_64 and Windows x64. The published files are a Linux AppImage, Linux tar.gz and Windows portable ZIP. These are unsigned testing previews. No signed automatic update channel, anti-downgrade system or native Windows/macOS release qualification is implemented. HTTPS hosting and published SHA-256 checksums provide transport and corruption checks; checksums on the same hosting account do not independently authenticate a compromised release.
+Version 0.1.1 targets Linux x86_64 and Windows x64. The published files are a Linux AppImage, Linux tar.gz and Windows portable ZIP. These are unsigned testing previews. No signed automatic update channel, anti-downgrade system or native Windows/macOS release qualification is implemented. HTTPS hosting and published SHA-256 checksums provide transport and corruption checks; checksums on the same hosting account do not independently authenticate a compromised release.
 
 ## Package boundaries
 
@@ -33,8 +33,12 @@ Before publication, record the clean source commit, pinned tool/engine versions,
 
 ## Published preview metadata
 
-Release `v0.1.0-preview.20261003.1` contains three binaries built from source commit `f07611cc2873d8ee2cf480d73766e06481fc41ce`. Its release assets include `BUILD_INFO.json` and `SHA256SUMS.txt`; use these to identify the source/toolchain and check downloaded bytes. Native Windows execution has not been validated.
+Each preview contains three binaries and release assets `BUILD_INFO.json` and `SHA256SUMS.txt`; use these to identify the exact clean source commit, toolchain and downloaded bytes. Native Windows execution has not been validated.
 
 ## Remaining release work
 
 Dedicated Windows/macOS runtime and installer testing, signing/notarization, CI provenance, a full SBOM process, independently authenticated update metadata, anti-downgrade protection, rollback and timely security release operations remain incomplete. This preview does not establish everyday-use readiness or Chrome security parity.
+
+## Optional Windows video tools
+
+The application does not bundle yt-dlp, Node.js or FFmpeg helper executables. An explicit UPDATE HELPER action downloads pinned Windows x64 releases from allowlisted HTTPS vendor hosts, verifies exact byte counts and SHA-256 hashes, extracts only selected FFmpeg files and activates the complete toolset atomically. Failed setup retains the previous tools. A shared installer lock prevents profile processes from updating the same tool store concurrently; recovery of an interrupted lock requires its owner process to be gone and the lock to be at least five minutes old. Installed tools include vendor licenses and source/build references. These native subprocesses are not OS-sandboxed; do not equate checksum verification with a guarantee that media parsers are free of vulnerabilities. Recording has a Chromium encoder fallback and does not require helper setup.

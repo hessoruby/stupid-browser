@@ -131,6 +131,7 @@ const schemas: Record<Action, Record<string, Rule> | null> = {
   "recording:native-start": { id },
   "recording:native-stop": { id },
   "recording:begin": { id },
+  "recording:frame": { id },
   "recording:chunk": {
     id,
     data: (v) =>

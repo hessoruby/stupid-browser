@@ -4,7 +4,7 @@ A real desktop browser built with Electron's Chromium engine, strict TypeScript 
 
 The original internal `pixel://` URLs remain supported. The application is called **Stupid Browser** and the Fish launch command is **`sb`**.
 
-[Download the testing preview](https://www.hessoruby.in/stupid-browser): Linux AppImage/tar.gz and Windows portable ZIP. The [release files and checksums](https://github.com/hessoruby/stupid-browser-downloads/releases/tag/v0.1.0-preview.20261003.1) are hosted separately from the source repository. Builds are unsigned; native Windows execution and installer validation remain pending. See [release security](docs/RELEASE_SECURITY.md).
+[Download the testing preview](https://www.hessoruby.in/stupid-browser): Linux AppImage/tar.gz and Windows portable ZIP. The [release files and checksums](https://github.com/hessoruby/stupid-browser-downloads/releases/tag/v0.1.1-preview.20261004.1) are hosted separately from the source repository. Builds are unsigned; native Windows execution and installer validation remain pending. See [release security](docs/RELEASE_SECURITY.md).
 
 ## Screenshots
 
@@ -77,14 +77,14 @@ stupid-browser https://github.com
 Run the AppImage directly:
 
 ```bash
-chmod +x release/Stupid-Browser-0.1.0-x86_64.AppImage
-./release/Stupid-Browser-0.1.0-x86_64.AppImage https://github.com
+chmod +x release/Stupid-Browser-0.1.1-x86_64.AppImage
+./release/Stupid-Browser-0.1.1-x86_64.AppImage https://github.com
 ```
 
 If FUSE is unavailable:
 
 ```bash
-./release/Stupid-Browser-0.1.0-x86_64.AppImage --appimage-extract
+./release/Stupid-Browser-0.1.1-x86_64.AppImage --appimage-extract
 ./squashfs-root/AppRun https://github.com
 ```
 
@@ -98,7 +98,7 @@ Build a portable Windows ZIP from Linux, macOS, or Windows:
 npm run pack:win
 ```
 
-The ZIP is written to `release/Stupid-Browser-0.1.0-x64.zip`. On Windows, extract it and run `stupid-browser.exe`.
+The ZIP is written to `release/Stupid-Browser-0.1.1-x64.zip`. On Windows, extract it and run `stupid-browser.exe`.
 
 For the optional graphical installer, use Windows or a Linux machine with Wine:
 
@@ -184,7 +184,7 @@ Private windows share an ephemeral session until the last private window closes.
 
 ## Limitations and maintenance
 
-The toolbar's **Download Video** control discovers direct media and uses yt-dlp for YouTube and other supported video pages. Choose BEST AVAILABLE, a resolution or AUDIO ONLY, then DOWNLOAD. Use UPDATE HELPER to install/update the isolated helper without a terminal. Python and an internet connection are required. Open Downloads with Ctrl+J for progress, Linux pause/resume, cancellation, retry, open and reveal. Separate video/audio streams are merged by FFmpeg without re-encoding, using MKV when merging is needed. Direct files retain their original bytes. Results expire when the page changes.
+The toolbar's **Download Video** control discovers direct media and uses yt-dlp for YouTube and other supported video pages. Choose BEST AVAILABLE, a resolution or AUDIO ONLY, then DOWNLOAD. Use UPDATE HELPER to install/update the isolated helper without a terminal. On Windows x64, UPDATE HELPER downloads checksum-verified portable yt-dlp, Node.js and FFmpeg into your local application-data directory; Python and administrator access are not required. An internet connection is required for setup. Linux/macOS helper setup requires Python 3.10+, Node.js 22+ and FFmpeg. Open Downloads with Ctrl+J for progress, Linux pause/resume, cancellation, retry, open and reveal. Separate video/audio streams are merged by FFmpeg without re-encoding, using MKV when merging is needed. Direct files retain their original bytes. Results expire when the page changes.
 
 Install the optional video helper from this source checkout:
 
@@ -193,7 +193,7 @@ sudo pacman -S python nodejs ffmpeg
 npm run video:setup
 ```
 
-The setup command installs yt-dlp and its JavaScript extraction dependencies into an isolated environment under your XDG data directory. Packaged builds discover that environment automatically; it is not bundled in the AppImage. A system yt-dlp installation is also supported. Repeat `npm run video:setup` to update the helper when sites change.
+On Linux/macOS the setup command installs yt-dlp and its JavaScript extraction dependencies into an isolated environment under your platform application-data directory. Windows x64 uses pinned portable executables instead of a Python environment. Packaged builds discover that environment automatically; it is not bundled in the AppImage. A system yt-dlp installation is also supported. Repeat `npm run video:setup` to update the helper when sites change.
 
 The helper works independently of your browser login and does not automatically export cookies. DRM, live streams, inaccessible/private videos, login requirements and site restrictions can prevent downloading; the error appears in the panel or Downloads page. Highest available quality means the formats accessible to the helper, not an upscale or a guarantee of every site's original master. Up to two scans and three downloads run concurrently.
 
@@ -219,7 +219,7 @@ Passwords control browser access; files are not encrypted against someone with a
 
 ## Recording
 
-Install FFmpeg on Arch:
+Recording uses Chromium’s built-in video encoder when FFmpeg is unavailable. FFmpeg remains an optional encoder; install it on Arch with:
 
 ```bash
 sudo pacman -S --needed ffmpeg
@@ -227,7 +227,7 @@ sudo pacman -S --needed ffmpeg
 
 Click the scissors icon to record the entire current tab viewport. The button turns red while recording. Click it again to stop and save a WebM under `~/Recordings`. No desktop region picker is needed. The recording excludes browser chrome and other applications. Switching tabs stops and saves the current recording. Closing the tab or quitting normally also finalizes it. The Downloads page has an Open Recordings Folder button.
 
-Recording captures video only at 15 fps. It records displayed pixels, including scrolling within the viewport, rather than the website video's original stream or the entire scrollable document at once. Resolution is fixed to the initial viewport; resizing scales subsequent frames into it. Recording requires FFmpeg and cannot defeat protected-media capture restrictions.
+Recording captures video only at 15 fps. It records displayed pixels, including scrolling within the viewport, rather than the website video's original stream or the entire scrollable document at once. Resolution is fixed to the initial viewport; resizing scales subsequent frames into it. The built-in encoder limits output to 1920 × 1080 and cannot capture audio or defeat protected-media capture restrictions. FFmpeg and Chromium produce WebM video; some players report an unknown duration for Chromium’s streamed WebM files.
 
 ## Temp Tabs and tab sleep
 
@@ -252,6 +252,8 @@ Settings → Appearance → Beveled corners toggles angled corner cuts. Every ne
 ```bash
 npm run test:profiles
 npm run test:recording
+npm run test:recording:portable
+npm run test:blocker:packaged
 npm run test:tabs
 npm run test:viewport
 npm run test:focus

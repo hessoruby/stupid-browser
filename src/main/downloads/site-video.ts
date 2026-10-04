@@ -1,13 +1,13 @@
 import { spawn, execFile, type ChildProcess } from "node:child_process";
 import { promisify } from "node:util";
-import { existsSync, mkdirSync, statSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve, basename, relative, isAbsolute } from "node:path";
+import { mkdirSync, statSync } from "node:fs";
+import { resolve, basename, relative, isAbsolute } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { VideoResource, DownloadState } from "../../shared/types";
 import { videoError as message } from "./errors";
 import { isWebURL } from "../../shared/urls";
 import type { DownloadManager } from "./manager";
+import { installVideoHelper, resolveVideoTool, videoToolArguments } from "./helper-paths.mjs";
 const run = promisify(execFile);
 const common = [
   "--ignore-config",
@@ -18,23 +18,13 @@ const common = [
   "15",
   "--retries",
   "1",
-  "--js-runtimes",
-  "node",
 ];
 const allowedFormat =
   /^(?:bv\*\+ba\/b|bv\*\[height<=\d{3,4}\]\+ba\/b\[height<=\d{3,4}\]|ba|b)$/;
-function helperDirectory(): string {
-  return join(
-    process.env.XDG_DATA_HOME || join(homedir(), ".local/share"),
-    "stupid-browser/video-tools",
-  );
-}
 function executable(): string {
-  const local = join(
-    process.env.XDG_DATA_HOME || join(homedir(), ".local/share"),
-    "stupid-browser/video-tools/bin/yt-dlp",
-  );
-  return existsSync(local) ? local : "yt-dlp";
+  const helper = resolveVideoTool("yt-dlp");
+  if (!helper) throw Object.assign(new Error("yt-dlp executable was not found."), { code: "ENOENT", path: "yt-dlp" });
+  return helper;
 }
 export class SiteVideoManager {
   private jobs = new Map<
@@ -58,21 +48,10 @@ export class SiteVideoManager {
     this.tools.message = "Updating video helper…";
     this.changed();
     try {
-      const directory = helperDirectory();
-      mkdirSync(directory, { recursive: true });
-      await run("python3", ["-m", "venv", directory], {
-        timeout: 45000,
-        maxBuffer: 1024 * 1024,
-      });
-      await run(
-        join(directory, "bin/python"),
-        ["-m", "pip", "install", "--upgrade", "yt-dlp[default]"],
-        { timeout: 180000, maxBuffer: 2 * 1024 * 1024 },
-      );
-      const { stdout } = await run(executable(), ["--version"], {
-        timeout: 10000,
-      });
-      this.tools.message = `Video helper ready: yt-dlp ${stdout.trim()}. FFmpeg and Node.js must be installed.`;
+      this.tools.message = await installVideoHelper({ progress: (value) => {
+        this.tools.message = value;
+        this.changed();
+      } });
     } catch (error) {
       this.tools.message = "Video helper update failed. " + message(error);
     } finally {
@@ -93,8 +72,8 @@ export class SiteVideoManager {
     try {
       const { stdout } = await run(
         executable(),
-        [...common, "--dump-single-json", "--skip-download", "--", url],
-        { timeout: 45000, maxBuffer: 12 * 1024 * 1024 },
+        [...common, ...videoToolArguments(), "--dump-single-json", "--skip-download", "--", url],
+        { timeout: 45000, maxBuffer: 12 * 1024 * 1024, windowsHide: true },
       );
       info = JSON.parse(stdout);
     } catch (error) {
@@ -205,6 +184,7 @@ export class SiteVideoManager {
     };
     const args = [
       ...common,
+      ...videoToolArguments(),
       "--newline",
       "--progress",
       "--no-simulate",
@@ -228,6 +208,7 @@ export class SiteVideoManager {
     const child = spawn(executable(), args, {
       detached: process.platform === "linux",
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     });
     this.jobs.set(id, { process: child, record });
     const signal = (value: NodeJS.Signals) => {

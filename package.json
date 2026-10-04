@@ -1,7 +1,7 @@
 {
   "name": "stupid-browser",
   "productName": "Stupid Browser",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "An original monochrome Chromium desktop browser",
   "main": "dist/main/main.js",
   "author": "Stupid Browser contributors",
@@ -31,7 +31,9 @@
     "test:lock": "node --import tsx scripts/lock-smoke.mjs",
     "test:layout": "node scripts/layout-smoke.mjs",
     "test:video-progress": "node scripts/video-progress-smoke.mjs",
-    "bench:blocker": "node --import tsx scripts/blocker-benchmark.mjs"
+    "bench:blocker": "node --import tsx scripts/blocker-benchmark.mjs",
+    "test:recording:portable": "node scripts/recording-portability-smoke.mjs",
+    "test:blocker:packaged": "node scripts/packaged-blocker-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

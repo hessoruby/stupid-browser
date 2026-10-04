@@ -122,6 +122,11 @@ export interface RecordingState {
   path?: string;
   startedAt?: number;
 }
+export interface RecordingFrame {
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
 export type BlockerMode = "off" | "balanced" | "strict";
 export interface BlockerPreferences {
   mode: BlockerMode;
@@ -262,6 +267,7 @@ export interface ActionPayloads {
   "recording:native-start": { id: string };
   "recording:native-stop": { id: string };
   "recording:begin": { id: string };
+  "recording:frame": { id: string };
   "recording:chunk": { id: string; data: Uint8Array };
   "recording:finish": { id: string; error?: string };
   "recording:reveal": undefined;

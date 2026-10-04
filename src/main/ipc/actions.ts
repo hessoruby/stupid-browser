@@ -517,6 +517,8 @@ export async function execute(
       app.quit();
       return;
     case "recording:prepare":
+      if (owner.app.siteVideo.tools.updating)
+        throw new Error("Wait for the video helper update to finish before recording.");
       return owner.app.recordings.prepare(owner);
     case "recording:native-start":
       await owner.app.recordings.tab.start(owner, data(action).id);
@@ -527,6 +529,8 @@ export async function execute(
     case "recording:begin":
       owner.app.recordings.begin(owner, data(action).id);
       break;
+    case "recording:frame":
+      return owner.app.recordings.tab.frame(owner, data(action).id);
     case "recording:chunk":
       await owner.app.recordings.append(
         owner,
@@ -545,6 +549,8 @@ export async function execute(
       await owner.app.recordings.reveal();
       return;
     case "video:helper-update":
+      if (owner.app.recordings.active)
+        throw new Error("Stop recording before updating the video helper.");
       await owner.app.siteVideo.updateHelper();
       return;
     case "video:inspect":

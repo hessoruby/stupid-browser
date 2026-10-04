@@ -58,6 +58,25 @@ test("cosmetic rules can only hide elements and never inject scripts, URLs or cu
   assert.throws(() => new BlockerRules({ ...compiled, data: damaged }));
 });
 
+test("STRICT hides indexed generic ad containers while respecting cosmetic and generichide exceptions", () => {
+  const rules = new BlockerRules(compileRules(fixtures(
+    "##.generic-ad\n###generic-slot\n##.generic-parent > .banner\n" +
+    '##a[href*="ad-network.example/banner"]\n' +
+    "##.allowed-ad\nnews.example#@#.allowed-ad\n" +
+    "~excluded.example##.negated-ad\n@@||plain.example^$generichide\n" +
+    "@@||news.example/clean$generichide\n"), 7));
+  const strict = rules.cosmetics("https://news.example/", "strict");
+  for (const selector of [".generic-ad", "#generic-slot", ".generic-parent > .banner",
+    'a[href*="ad-network.example/banner"]', ".negated-ad"])
+    assert.ok(strict.includes(selector), selector);
+  assert.ok(!strict.includes(".allowed-ad"));
+  assert.ok(!rules.cosmetics("https://excluded.example/", "strict").includes(".negated-ad"));
+  assert.ok(!rules.cosmetics("https://plain.example/", "strict").includes(".generic-ad"));
+  assert.ok(!rules.cosmetics("https://news.example/clean", "strict").includes(".generic-ad"));
+  assert.ok(rules.cosmetics("https://news.example/", "strict").includes(".generic-ad"));
+  assert.ok(!rules.cosmetics("https://news.example/", "balanced").includes(".generic-ad"));
+});
+
 test("list downloads are bounded, cookie-free, redirect-free and reject HTML or empty rules", async () => {
   const texts = fixtures();
   for (const bad of ["", "<html>blocked</html>", texts.easylist.replace("Title: EasyList", "Title: Other"), texts.easylist + "\0", texts.easylist + "a".repeat(65537)])

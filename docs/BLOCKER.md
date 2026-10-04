@@ -6,6 +6,8 @@ The integration uses **@ghostery/adblocker 2.18.2**, the maintained indexed core
 
 BALANCED is the default: EasyList and EasyPrivacy network rules plus safe site-specific hiding rules. STRICT adds Fanboy's Annoyance List and basic generic hiding rules. OFF evaluates no blocking rules and removes inserted hiding styles. EasyList and EasyPrivacy can be individually disabled. Main-frame navigation is not blocked, preserving navigation and recovery from a broken site.
 
+STRICT cosmetic filtering includes generic class, ID and link selectors as CSS, including matching containers inserted after page load. CSS output is capped at 1 MiB, with a lazy URL cache bounded to 32 entries and 4 Mi character units. BALANCED avoids this generic-selector work. Neither mode guarantees removal of YouTube video ads; player delivery can change or share requests with ordinary media.
+
 Snapshots and a compiled default are shipped for offline first startup. Their original authors, versions and licenses are retained in `assets/filters`. EasyList and EasyPrivacy are redistributed under CC BY-SA 3.0; Fanboy's Annoyance List uses CC BY 3.0. Ghostery's unmodified engine is MPL-2.0, and tldts uses MIT. Included license files and `NOTICE.txt` describe the compiled adaptation and third-party attribution.
 
 ## Network integration
@@ -48,6 +50,6 @@ The synthetic page contains one filter-listed ad script with an intentional 200 
 
 ## Limitations
 
-No guarantee covers every ad, tracking method or site. First-party delivery and streaming ad systems may remain visible. There are no YouTube JavaScript patches, Premium impersonation or DRM bypasses. Dynamic DOM-based and scriptlet-dependent filters are intentionally unsupported. STRICT may require site exceptions. A compromised OS/user account can replace application/profile files; this blocker and its cache hashes are not a defense against that attacker.
+No guarantee covers every ad, tracking method or site. First-party delivery and streaming ad systems may remain visible. There are no YouTube JavaScript patches, Premium impersonation or DRM bypasses. Filters requiring DOM scripting, extended selectors or scriptlets are intentionally unsupported. STRICT may require site exceptions. A compromised OS/user account can replace application/profile files; this blocker and its cache hashes are not a defense against that attacker.
 
 References: [Ghostery filtering engine](https://github.com/ghostery/adblocker), [Electron webRequest](https://www.electronjs.org/docs/latest/api/web-request), [EasyList subscriptions](https://easylist.to/pages/about.html), [EasyList licensing](https://easylist.to/pages/licence.html).

@@ -26,7 +26,7 @@ function fixture() {
     files:{create:()=>create.promise,finish:(_owner:number,id:string)=>{
       finalized.push(id); finishing.resolve(); return finish.promise;
     }},
-    tab:{reserve:(_owner:unknown,_tab:unknown,id:string)=>reserved.push(id),has:()=>false},
+    tab:{availableEncoder:()=>"ffmpeg",reserve:(_owner:unknown,_tab:unknown,id:string)=>reserved.push(id),has:()=>false},
   }) as RecordingManager;
   return {manager,owner,create,finish,finishing,reserved,finalized,closes:()=>closes};
 }
