@@ -4,6 +4,8 @@ A real desktop browser built with Electron's Chromium engine, strict TypeScript 
 
 The original internal `pixel://` URLs remain supported. The application is called **Stupid Browser** and the Fish launch command is **`sb`**.
 
+[Download the testing preview](https://www.hessoruby.in/stupid-browser): Linux AppImage/tar.gz and Windows portable ZIP. The [release files and checksums](https://github.com/hessoruby/stupid-browser-downloads/releases/tag/v0.1.0-preview.20261003.1) are hosted separately from the source repository. Builds are unsigned; native Windows execution and installer validation remain pending. See [release security](docs/RELEASE_SECURITY.md).
+
 ## Screenshots
 
 | New tab | Recording mode |
